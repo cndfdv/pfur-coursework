@@ -1,2 +1,7 @@
 .DS_Store
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.ruff_cache/
+.pytest_cache/
 lab_1/2026AI_1/student+performance/
