@@ -3,5 +3,6 @@
 .venv/
 .mamba/
 __pycache__/
+.ruff_cache/
 *.py[cod]
 data/
