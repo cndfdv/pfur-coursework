@@ -5,6 +5,7 @@ import os
 import streamlit as st
 from config import SOURCES
 from costs import run_question
+from opensearchpy.exceptions import OpenSearchException
 from retrieval import load_indexes
 from security import demo_document, sanitize_documents
 from ui import setup_page, show_costs, show_result
@@ -20,11 +21,15 @@ def resources():
 try:
     with st.spinner("Загружаю индексы и эмбеддер на сервере…"):
         indexes = resources()
-except (FileNotFoundError, ValueError, RuntimeError):
-    st.error("Данные не готовы или изменились. На home выполните: python 'project 1/prepare.py'.")
+except (FileNotFoundError, ValueError, RuntimeError, OpenSearchException):
+    st.error(
+        "OpenSearch недоступен или индекс не готов. Поднимите OpenSearch и выполните prepare.py на home."
+    )
     st.stop()
 
-st.caption("29 998 документов · FAISS + BM25 · 10 фрагментов на вопрос · GPT-6 Luna, medium")
+st.caption(
+    "29 998 документов · OpenSearch + E5-base · 10 фрагментов на вопрос · GPT-6 Luna, medium"
+)
 answer_tab, costs_tab, about_tab = st.tabs(["Вопрос и ответ", "Время и стоимость", "Как устроено"])
 with answer_tab:
     with st.form("question_form"):
@@ -95,7 +100,7 @@ with about_tab:
     )
     st.markdown("""**Один проект, четыре учебных слоя:**
 
-— LangChain и гибридный поиск: FAISS ищет по смыслу, BM25 — по словам.
+— LangChain и гибридный поиск в OpenSearch: E5 + kNN ищут по смыслу, BM25 — по словам.
 
 — LangGraph: источник → поиск → проверка → ответ → самопроверка; при необходимости один повтор.
 
@@ -106,7 +111,7 @@ with about_tab:
 — Проверка прямой атаки и удаление подозрительных документов до передачи модели.
 
 Исходные данные уже очищены и разделены рекурсивно: 1000 символов, перекрытие 150.
-BM25 подготовлен один раз, FAISS и GPU-модель загружаются один раз на процесс.
+Тексты и векторы хранятся в OpenSearch, GPU-модель загружается один раз на процесс.
 Проверка релевантности — учебная эвристика, а regex-защита может пропускать атаки
 и отбрасывать полезные цитаты с командами. Ответы всегда стоит сверять с источниками.
 """)

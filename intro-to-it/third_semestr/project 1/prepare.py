@@ -1,84 +1,221 @@
-"""Один раз построить BM25 по уже очищенным и разбитым на чанки документам."""
+"""Полная индексация готовых чанков: один GPU-процесс и два bulk-потока."""
 
+import hashlib
 import json
-import sqlite3
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from itertools import islice
 from time import perf_counter
 
-import faiss
 import numpy as np
-from config import CACHE_DIR, EMBEDDING_MODEL, INDEX_DIR, SOURCES
-from retrieval import embeddings, fingerprint, words
+import torch
+from config import (
+    CACHE_DIR,
+    DOCUMENT_PREFIX,
+    EMBEDDING_DIM,
+    EMBEDDING_MAX_TOKENS,
+    EMBEDDING_MODEL,
+    EMBEDDING_REVISION,
+    INDEX_DIR,
+    QUERY_PREFIX,
+    SEARCH_PREFIX,
+    SOURCES,
+)
+from opensearchpy.helpers import bulk
+from retrieval import embeddings, search_client
+
+SETTINGS = {
+    "index": {
+        "knn": True,
+        "number_of_shards": 1,
+        "number_of_replicas": 0,
+        "refresh_interval": "-1",
+    }
+}
+PROPERTIES = {
+    "text": {
+        "type": "text",
+        "analyzer": "russian",
+        "fields": {
+            "en": {"type": "text", "analyzer": "english"},
+        },
+    },
+    "title": {"type": "keyword", "index": False},
+    "url": {"type": "keyword", "index": False},
+    "source": {"type": "keyword"},
+    "embedding": {
+        "type": "knn_vector",
+        "dimension": EMBEDDING_DIM,
+        "method": {
+            "name": "hnsw",
+            "engine": "lucene",
+            "space_type": "cosinesimil",
+            "parameters": {"ef_construction": 128, "m": 16},
+        },
+    },
+}
+
+
+def identity(source):
+    path = INDEX_DIR / source / "chunks.jsonl"
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for block in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(block)
+    count = json.loads((path.parent / "meta.json").read_text())["chunks"]
+    meta = dict(
+        owner=SEARCH_PREFIX,
+        source=source,
+        model=EMBEDDING_MODEL,
+        revision=EMBEDDING_REVISION,
+        sha256=digest.hexdigest(),
+        count=count,
+        dimensions=EMBEDDING_DIM,
+        document_prefix=DOCUMENT_PREFIX,
+        query_prefix=QUERY_PREFIX,
+        max_tokens=EMBEDDING_MAX_TOKENS,
+        normalized=True,
+        precision="fp16" if torch.cuda.is_available() else "fp32",
+    )
+    signature = hashlib.sha256(
+        json.dumps([meta, SETTINGS, PROPERTIES], sort_keys=True).encode()
+    ).hexdigest()
+    return path, meta | {"signature": signature}, f"{SEARCH_PREFIX}-{source}-{signature[:24]}"
+
+
+def verify_count(index, source, expected):
+    client = search_client()
+    counts = [
+        client.count(index=index),
+        client.count(index=index, body={"query": {"term": {"source": source}}}),
+    ]
+    if any(result.get("_shards", {}).get("failed", 0) for result in counts):
+        raise RuntimeError(f"{source}: неполная проверка количества чанков")
+    actual, matched = (result["count"] for result in counts)
+    if actual != expected or matched != expected:
+        raise ValueError(f"{source}: ожидалось {expected}, всего {actual}, источник {matched}")
+
+
+def upload(index, offset, chunks, vectors):
+    actions = (
+        {
+            "_index": index,
+            "_id": str(offset + i),
+            "_source": {
+                "text": chunk["text"],
+                "title": chunk["title"],
+                "url": chunk.get("url", ""),
+                "source": chunk["source"],
+                "embedding": vector.tolist(),
+            },
+        }
+        for i, (chunk, vector) in enumerate(zip(chunks, vectors))
+    )
+    count, _ = bulk(
+        search_client(),
+        actions,
+        chunk_size=256,
+        max_chunk_bytes=8 * 1024 * 1024,
+        max_retries=3,
+        raise_on_error=True,
+        raise_on_exception=True,
+        request_timeout=120,
+    )
+    if count != len(chunks):
+        raise RuntimeError("Неполная загрузка bulk")
 
 
 def prepare(source):
     started = perf_counter()
-    folder = CACHE_DIR / source
-    folder.mkdir(parents=True, exist_ok=True)
-    meta_path = folder / "meta.json"
-    database = folder / "bm25.sqlite"
-    files = fingerprint(source)
-    if (
-        database.exists()
-        and meta_path.exists()
-        and json.loads(meta_path.read_text())["files"] == files
-    ):
-        print(f"{source}: BM25 уже готов", flush=True)
-        return
-    temporary = folder / "bm25.tmp.sqlite"
-    temporary.unlink(missing_ok=True)
-    index = faiss.read_index(str(INDEX_DIR / source / "index.faiss"))
-    with sqlite3.connect(temporary) as db:
-        db.execute("CREATE TABLE chunks(text TEXT, title TEXT, url TEXT)")
-        db.execute("CREATE VIRTUAL TABLE terms USING fts5(tokens, content='')")
-        with (INDEX_DIR / source / "chunks.jsonl").open() as file:
-            count = 0
-            for count, line in enumerate(file, 1):
-                chunk = json.loads(line)
-                db.execute(
-                    "INSERT INTO chunks VALUES (?,?,?)",
-                    (
-                        chunk["text"],
-                        chunk["title"],
-                        chunk.get("url", ""),
-                    ),
-                )
-                db.execute(
-                    "INSERT INTO terms(rowid,tokens) VALUES (?,?)",
-                    (
-                        count,
-                        " ".join(words(chunk["text"])),
-                    ),
-                )
-        if count != index.ntotal:
-            raise ValueError(f"{source}: FAISS и chunks.jsonl разной длины")
-        # Проверяем формат/промпт эмбеддингов на начале, середине и конце файла.
-        probes = sorted({0, count // 2, count - 1})
-        texts = [
-            db.execute("SELECT text FROM chunks WHERE rowid=?", (i + 1,)).fetchone()[0]
-            for i in probes
-        ]
-        actual = np.asarray(embeddings().embed_documents(texts), dtype="float32")
-        expected = np.stack([index.reconstruct(i) for i in probes])
-        if not np.allclose(actual, expected, rtol=1e-3, atol=1e-5):
-            raise ValueError(f"{source}: эмбеддер не соответствует готовому FAISS")
-        db.execute("INSERT INTO terms(terms) VALUES ('optimize')")
-    db.close()
-    temporary.replace(database)
-    meta_path.write_text(
-        json.dumps(
-            {
-                "files": files,
-                "chunks": count,
-                "embedding_model": EMBEDDING_MODEL,
-                "probe_max_difference": float(np.max(np.abs(actual - expected))),
-                "prepare_seconds": round(perf_counter() - started, 2),
+    path, meta, index = identity(source)
+    client = search_client()
+    if client.indices.exists(index=index):
+        existing = client.indices.get_mapping(index=index)[index]["mappings"]["_meta"]
+        if any(existing.get(key) != value for key, value in meta.items()):
+            raise ValueError(f"{index}: метаданные чужого индекса")
+        if existing.get("ready"):
+            verify_count(index, source, meta["count"])
+            print(f"{source}: готовый индекс, {meta['count']} чанков", flush=True)
+            return index, meta | {"skipped": True, "seconds": 0}
+    else:
+        client.indices.create(
+            index=index,
+            body={
+                "settings": SETTINGS,
+                "mappings": {
+                    "dynamic": "strict",
+                    "_meta": meta | {"ready": False},
+                    "properties": PROPERTIES,
+                },
             },
-            indent=2,
         )
-    )
-    print(f"{source}: {count} чанков, {perf_counter() - started:.2f} с", flush=True)
+    offset, pending = 0, set()
+    with ThreadPoolExecutor(max_workers=2) as executor, path.open(encoding="utf-8") as file:
+        while lines := list(islice(file, 512)):
+            chunks = [json.loads(line) for line in lines]
+            if any(chunk["source"] != source for chunk in chunks):
+                raise ValueError(f"{source}: чужой источник в chunks.jsonl")
+            vectors = np.asarray(
+                embeddings().embed_documents([chunk["text"] for chunk in chunks]), dtype="float32"
+            )
+            if (
+                vectors.shape != (len(chunks), EMBEDDING_DIM)
+                or not np.isfinite(vectors).all()
+                or not np.allclose(np.linalg.norm(vectors, axis=1), 1, atol=1e-5)
+            ):
+                raise ValueError(f"{source}: неверные эмбеддинги")
+            if len(pending) >= 2:
+                done, pending = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    future.result()
+            pending.add(executor.submit(upload, index, offset, chunks, vectors))
+            offset += len(chunks)
+            print(f"{source}: {offset}/{meta['count']} закодировано", flush=True)
+        for future in pending:
+            future.result()
+    if offset != meta["count"]:
+        raise ValueError(f"{source}: количество строк не совпадает с meta.json")
+    client.indices.refresh(index=index)
+    verify_count(index, source, offset)
+    client.indices.put_settings(index=index, body={"index": {"refresh_interval": "1s"}})
+    client.indices.put_mapping(index=index, body={"_meta": meta | {"ready": True}})
+    seconds = perf_counter() - started
+    return index, meta | {
+        "skipped": False,
+        "seconds": round(seconds, 2),
+        "chunks_per_second": round(offset / seconds, 2),
+    }
+
+
+def main():
+    torch.set_num_threads(4)
+    started = perf_counter()
+    results = {source: prepare(source) for source in SOURCES}
+    client, actions = search_client(), []
+    for source, (index, _meta) in results.items():
+        alias = f"{SEARCH_PREFIX}-{source}"
+        previous = (
+            client.indices.get_alias(name=alias) if client.indices.exists_alias(name=alias) else {}
+        )
+        for old in previous:
+            owner = client.indices.get_mapping(index=old)[old]["mappings"].get("_meta", {})
+            if owner.get("owner") != SEARCH_PREFIX or owner.get("source") != source:
+                raise ValueError(f"{alias}: алиас указывает на чужой индекс")
+            actions.append({"remove": {"index": old, "alias": alias}})
+        actions.append({"add": {"index": index, "alias": alias}})
+    client.indices.update_aliases(body={"actions": actions})
+    model = embeddings()
+    report = {
+        "model": EMBEDDING_MODEL,
+        "revision": EMBEDDING_REVISION,
+        "device": model.device,
+        "precision": "float16" if model.device == "cuda" else "float32",
+        "seconds": round(perf_counter() - started, 2),
+        "sources": {source: meta | {"index": index} for source, (index, meta) in results.items()},
+    }
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    (CACHE_DIR / "opensearch_indexing.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
 
 
 if __name__ == "__main__":
-    for source in SOURCES:
-        prepare(source)
+    main()

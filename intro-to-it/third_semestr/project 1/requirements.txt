@@ -1,3 +1,13 @@
-# То же окружение, что у отдельных лабораторных.
--r ../requirements.txt
+# PyTorch с CUDA уже есть в базовом Docker-образе и в mamba main.
+beautifulsoup4>=4.12,<5
+langchain-core>=1,<2
+langchain-openai>=1,<2
+langgraph>=1,<2
+numpy>=1.26,<3
+opensearch-py>=3,<4
+pandas>=2,<3
 pydantic>=2,<3
+python-dotenv>=1,<2
+sentence-transformers>=6,<7
+streamlit>=1.45,<2
+transformers>=5.14,<6

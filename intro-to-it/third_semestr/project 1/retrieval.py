@@ -1,17 +1,26 @@
-"""FAISS + BM25: два списка кандидатов объединяются по рангам (RRF)."""
+"""OpenSearch BM25 + E5: RRF для ранжирования, cosine для графа."""
 
-import json
-import re
-import sqlite3
-from contextlib import closing
 from dataclasses import dataclass
 from functools import lru_cache
 
-import faiss
 import numpy as np
 import torch
-from config import CACHE_DIR, CANDIDATES, EMBEDDING_MODEL, INDEX_DIR, SOURCES, TOP_K
+from config import (
+    CANDIDATES,
+    DOCUMENT_PREFIX,
+    EMBEDDING_BATCH,
+    EMBEDDING_DIM,
+    EMBEDDING_MAX_TOKENS,
+    EMBEDDING_MODEL,
+    EMBEDDING_REVISION,
+    OPENSEARCH_URL,
+    QUERY_PREFIX,
+    SEARCH_PREFIX,
+    SOURCES,
+    TOP_K,
+)
 from langchain_core.embeddings import Embeddings
+from opensearchpy import OpenSearch
 from sentence_transformers import SentenceTransformer
 
 
@@ -24,95 +33,120 @@ class RetrievedDocument:
     score: float
 
 
-def words(text):
-    return re.findall(r"\w+", text.lower().replace("ё", "е"))
-
-
-def fingerprint(source):
-    """Позволяет заметить замену исходных индексов после подготовки BM25."""
-    return {
-        name: [path.stat().st_size, path.stat().st_mtime_ns]
-        for name in ("chunks.jsonl", "index.faiss")
-        for path in [INDEX_DIR / source / name]
-    }
-
-
-class VKEmbeddings(Embeddings):
+class E5Embeddings(Embeddings):
     def __init__(self):
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.model = SentenceTransformer(
-            EMBEDDING_MODEL, device="cuda" if torch.cuda.is_available() else "cpu"
+            EMBEDDING_MODEL, revision=EMBEDDING_REVISION, device=self.device
         )
+        self.model.max_seq_length = EMBEDDING_MAX_TOKENS
+        if self.device == "cuda":
+            self.model.half()
+
+    def encode(self, texts, prompt):
+        vectors = np.asarray(
+            self.model.encode(
+                texts,
+                prompt=prompt,
+                normalize_embeddings=True,
+                batch_size=EMBEDDING_BATCH,
+                show_progress_bar=False,
+            ),
+            dtype="float32",
+        )
+        vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+        return vectors
 
     def embed_documents(self, texts):
-        # Переносы строк сохраняем: точно так же получены готовые FAISS-векторы.
-        return self.model.encode(
-            texts, prompt_name="search_document", normalize_embeddings=True, batch_size=64
-        ).tolist()
+        return self.encode(texts, DOCUMENT_PREFIX).tolist()
 
     def embed_query(self, text):
-        return self.model.encode([text], prompt_name="search_query", normalize_embeddings=True)[
-            0
-        ].tolist()
+        return self.encode([text], QUERY_PREFIX)[0].tolist()
 
 
 @lru_cache(maxsize=1)
 def embeddings():
-    return VKEmbeddings()
+    return E5Embeddings()
+
+
+@lru_cache(maxsize=1)
+def search_client():
+    return OpenSearch(
+        hosts=[OPENSEARCH_URL],
+        http_compress=True,
+        timeout=120,
+        max_retries=3,
+        retry_on_timeout=True,
+        pool_maxsize=4,
+    )
+
+
+def checked_hits(response):
+    if (
+        response.get("error")
+        or response.get("timed_out")
+        or response.get("_shards", {}).get("failed", 0)
+    ):
+        raise RuntimeError("OpenSearch: неполный результат поиска")
+    return response["hits"]["hits"]
 
 
 class IndexStore:
     def __init__(self, source):
         self.source = source
-        self.database = CACHE_DIR / source / "bm25.sqlite"
-        manifest = json.loads((self.database.parent / "meta.json").read_text())
-        if manifest["files"] != fingerprint(source):
-            raise ValueError("Индексы изменились. Выполните python 'project 1/prepare.py'.")
-        self.index = faiss.read_index(str(INDEX_DIR / source / "index.faiss"))
-        if self.index.ntotal != manifest["chunks"]:
-            raise ValueError("Количество чанков FAISS и BM25 различается.")
-
-    def connect(self):
-        return sqlite3.connect(self.database.as_uri() + "?mode=ro", uri=True)
+        self.alias = f"{SEARCH_PREFIX}-{source}"
+        client = search_client()
+        targets = client.indices.get_alias(name=self.alias)
+        if len(targets) != 1:
+            raise ValueError(f"{self.alias}: требуется один готовый индекс")
+        self.index = next(iter(targets))
+        meta = client.indices.get_mapping(index=self.index)[self.index]["mappings"]["_meta"]
+        if not (
+            meta.get("owner") == SEARCH_PREFIX
+            and meta.get("source") == source
+            and meta.get("model") == EMBEDDING_MODEL
+            and meta.get("revision") == EMBEDDING_REVISION
+            and meta.get("dimensions") == EMBEDDING_DIM
+            and meta.get("document_prefix") == DOCUMENT_PREFIX
+            and meta.get("query_prefix") == QUERY_PREFIX
+            and meta.get("max_tokens") == EMBEDDING_MAX_TOKENS
+            and meta.get("normalized") is True
+            and meta.get("ready")
+            and meta.get("count", 0) > 0
+            and client.count(index=self.index)["count"] == meta["count"]
+        ):
+            raise ValueError(f"{self.alias}: выполните prepare.py для текущей модели")
 
     def search(self, query, k=TOP_K):
-        vector = np.asarray([embeddings().embed_query(query)], dtype="float32")
-        _, found = self.index.search(vector, CANDIDATES)
-        dense = [int(i) + 1 for i in found[0] if i >= 0]
-        # OR оставляет частичные совпадения; кавычки исключают операторы FTS из ввода.
-        stop = set("и в на с к по для из о об а что как это the a an of in to is".split())
-        tokens = list(dict.fromkeys(w for w in words(query) if w not in stop))[:50]
-        match = " OR ".join('"' + token + '"' for token in tokens)
-        with closing(self.connect()) as db:
-            lexical = (
-                [
-                    row[0]
-                    for row in db.execute(
-                        "SELECT rowid FROM terms WHERE terms MATCH ? ORDER BY bm25(terms) LIMIT ?",
-                        (match, CANDIDATES),
-                    )
-                ]
-                if match
-                else []
+        vector = embeddings().embed_query(query)
+        body = []
+        for clause in (
+            {"knn": {"embedding": {"vector": vector, "k": CANDIDATES}}},
+            {"multi_match": {"query": query, "fields": ["text", "text.en"]}},
+        ):
+            body.extend([{"index": self.index}, {"size": CANDIDATES, "query": clause}])
+        response = search_client().msearch(body=body)
+        if len(response.get("responses", [])) != 2:
+            raise RuntimeError("OpenSearch: неполный msearch")
+        scores, documents = {}, {}
+        for weight, result in zip((2, 1), response["responses"]):
+            for rank, hit in enumerate(checked_hits(result), 1):
+                key = hit["_id"]
+                scores[key] = scores.get(key, 0) + weight / (60 + rank)
+                documents[key] = hit["_source"]
+        result = []
+        for key in sorted(scores, key=scores.get, reverse=True)[:k]:
+            doc = documents[key]
+            if doc["source"] != self.source:
+                raise ValueError("OpenSearch: смешаны источники")
+            cosine = float(np.asarray(doc["embedding"], dtype="float32") @ vector)
+            result.append(
+                RetrievedDocument(doc["text"], doc["title"], doc["source"], doc["url"], cosine)
             )
-            scores = {}
-            for weight, ranking in ((2, dense), (1, lexical)):
-                for rank, row_id in enumerate(ranking, 1):
-                    scores[row_id] = scores.get(row_id, 0) + weight / (60 + rank)
-            best = sorted(scores, key=scores.get, reverse=True)[:k]
-            result = []
-            for row_id in best:
-                text, title, url = db.execute(
-                    "SELECT text,title,url FROM chunks WHERE rowid=?", (row_id,)
-                ).fetchone()
-                # Для проверки релевантности нужен cosine, а не маленький балл RRF.
-                cosine = float(self.index.reconstruct(row_id - 1) @ vector[0])
-                result.append(RetrievedDocument(text, title, self.source, url, cosine))
         return result
 
 
 def load_indexes():
-    # Ограничение потоков полезно для короткого поиска, а не пакетного обучения.
-    faiss.omp_set_num_threads(4)
     torch.set_num_threads(4)
     indexes = {source: IndexStore(source) for source in SOURCES}
     embeddings().embed_query("прогрев модели")

@@ -2,13 +2,14 @@
 
 Объединение лабораторных 2–5 в одном приложении. Исходные папки лабораторных
 сохранены отдельно. Здесь свои Python-файлы; импортов из лабораторных нет.
-Общими остаются `../data`, `../.env` и список зависимостей.
+Общими остаются `../data` и корневая `../.env`. Приложение и OpenSearch
+запускаются через свой Docker Compose; список зависимостей самостоятельный.
 
 ## Что показывать на защите
 
 | Часть | Файлы | Что происходит |
 |---|---|---|
-| LangChain, FAISS + BM25 | `retrieval.py`, `prepare.py` | смысловой и словарный поиск, объединение кандидатов |
+| LangChain, OpenSearch + E5 | `retrieval.py`, `prepare.py` | смысловой и словарный поиск, объединение кандидатов |
 | LangGraph | `graph.py` | выбор источника, проверка, одна коррекция, ответ, самопроверка |
 | Подготовка вопросов | `questions.py` | исправление опечаток и разбиение составного вопроса |
 | Экономика API | `llm.py`, `costs.py` | фактические токены, время узлов, стоимость |
@@ -21,7 +22,7 @@ flowchart LR
   S -->|да| B[Блокировка без API]
   S -->|нет| P[Исправление и разбиение]
   P --> R[Источник]
-  R --> F[FAISS + BM25]
+  R --> F[OpenSearch: E5 kNN + BM25]
   F --> X[Удаление заражённых чанков]
   X --> G[Релевантность]
   G --> A[Ответ по документам]
@@ -38,47 +39,75 @@ flowchart LR
 9 999 научных статей и 10 000 новостей. Это весь текущий корпус, а не полный Хабр.
 Пустые/повторяющиеся записи исключены при подготовке лабораторных.
 HTML уже очищен, тексты разделены рекурсивно: 1000 символов, перекрытие 150.
-Новая версия читает готовые `../data/indexes/{habr,science,news}`.
+Для переиндексации читаются готовые `chunks.jsonl` в
+`../data/indexes/{habr,science,news}`: всего **184 514 чанков**. Старые FAISS-векторы
+не используются новым проектом; исходные лабораторные сохранены с прежней реализацией.
 
-Эмбеддер `deepvk/USER2-small`, 384 измерения, нормированные векторы; скалярное
-произведение FAISS соответствует cosine similarity. Промпты `search_document`
-и `search_query` обязательны; переносы строк сохраняются.
-`prepare.py` проверяет несколько готовых векторов против модели.
+Эмбеддер — **intfloat/multilingual-e5-base**, ревизия закреплена в `config.py`.
+Размерность 768, векторы нормированные. Документы кодируются с префиксом
+`passage: `, вопросы — `query: `, в том числе по-русски. На GPU используется
+FP16, результат сохраняется в FP32 с повторной нормализацией. E5 поддерживает
+много языков, но качество на них различается. Вход ограничен **512 токенами**:
+это лимит эмбеддера, а не размер чанка в символах.
+[Карточка модели](https://huggingface.co/intfloat/multilingual-e5-base).
 
-BM25 реализован SQLite FTS5. Его токенизация и формула отличаются от `rank_bm25`
-отдельной лабораторной 2, поэтому её прежние метрики сюда не переносятся.
-Новый индекс строится один раз из тех же чанков. Берём по 20 кандидатов;
-RRF складывает `2 / (60 + rank_FAISS)` и `1 / (60 + rank_BM25)`.
-В ответ идут **10** фрагментов; ограничение находится в `config.py`.
-Для проверки релевантности используем cosine, а не сумму RRF; порог 0.25 — эвристика.
+OpenSearch хранит текст, метаданные и `knn_vector`. Векторный поиск — Lucene
+HNSW с cosine similarity; словарный — BM25 с русским анализатором и английским
+подполем. Один `msearch` отправляет оба запроса. Берём по 20 кандидатов,
+а короткая функция Python объединяет ранги: `2/(60+rank_dense) + 1/(60+rank_BM25)`.
+В ответ идут **10** фрагментов (`config.py`). Для графа отдельно считаем настоящий
+cosine, а не балл OpenSearch или RRF; порог 0.25 остаётся учебной эвристикой.
+
+При подготовке один процесс кодирует тексты на GPU батчами по 128, а два потока
+параллельно отправляют bulk-запросы. Очередь ограничена, весь корпус в память
+не загружается. Проверяются размерность, конечность и норма векторов, количество
+чанков и источник. Имена новых индексов зависят от SHA256 чанков, ревизии,
+префиксов и настроек. После готовности всех источников алиасы переключаются
+одним запросом. Повторный запуск пропускает уже проверенные готовые индексы.
+Метрики старых USER2/FAISS-прогонов к новому поиску не относятся.
 
 ## Запуск на home
 
-Из корня `third_semestr`, в существующем окружении `main`:
+Все команды ниже выполняются на `home` из корня `third_semestr`.
+Сначала поднимаем OpenSearch, затем считаем все эмбеддинги в существующем `main`
+на GPU. Сборку Docker-образа приложения можно выполнять параллельно:
 
 ```bash
-~/miniforge3/bin/mamba run -n main python 'project 1/prepare.py'
-~/miniforge3/bin/mamba run -n main streamlit run 'project 1/app.py' --server.address=127.0.0.1 --server.port=8501
+docker compose --env-file .env -f 'project 1/compose.yaml' up -d opensearch
+~/miniforge3/bin/mamba run -n main python -m pip install -r 'project 1/requirements.txt'
+HF_HOME="$PWD/data/project1/hf-cache" ~/miniforge3/bin/mamba run -n main python 'project 1/prepare.py'
+docker compose --env-file .env -f 'project 1/compose.yaml' build app
+docker compose --env-file .env -f 'project 1/compose.yaml' up -d
 ```
 
-Эмбеддер работает на GPU при наличии CUDA, FAISS — на CPU. Индексы и модель
-загружаются один раз на процесс. BM25 находится в `../data/project1`, вне Git.
-После замены исходного индекса повторите `prepare.py`. Если исходных индексов
-ещё нет, сначала выполните из корня `python -m scripts.build_indexes`.
-
-Постоянный запуск — user systemd в том же окружении main:
+После сборки подготовку можно запускать полностью в Docker:
 
 ```bash
-mkdir -p ~/.config/systemd/user
-cp 'project 1/project1.service' ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now project1
-systemctl --user status project1
-journalctl --user -u project1 -n 30 --no-pager
-# Остановка и повторный запуск:
-systemctl --user stop project1
-systemctl --user start project1
+docker compose --env-file .env -f 'project 1/compose.yaml' run --rm --no-deps app python 'project 1/prepare.py'
+docker compose --env-file .env -f 'project 1/compose.yaml' ps
+docker compose --env-file .env -f 'project 1/compose.yaml' logs --tail=30 app
+# Остановка сохраняет индекс и кэш:
+docker compose --env-file .env -f 'project 1/compose.yaml' down
+# Повторный запуск:
+docker compose --env-file .env -f 'project 1/compose.yaml' up -d
 ```
+
+OpenSearch доступен только на `127.0.0.1:9201`, интерфейс — `127.0.0.1:8501`.
+Индекс хранится в именованном volume `course-project1_search-data`: не удаляйте
+его через `down -v`, если хотите сохранить готовую базу. Чанки и исходные файлы
+подключены к приложению read-only. Кэш модели — `data/project1/hf-cache`, отчёт
+подготовки — `data/project1/opensearch_indexing.json`, вне Git.
+
+На `home` используется GPU-интерфейс WSL: `/dev/dxg` и read-only `/usr/lib/wsl`.
+Это настроено в Compose, поскольку стандартный NVIDIA runtime Docker не установлен.
+Для другого Linux-хоста с NVIDIA Container Toolkit замените эти два подключения
+на `gpus: all`. Приложение работает от UID/GID 1000, как пользователь home.
+OpenSearch использует отдельную подсеть `10.250.250.0/28` (переопределяется
+через `PROJECT1_SUBNET`), один узел и локальный доступ без Security Plugin.
+
+Прежний user systemd `project1` должен быть остановлен и отключён при переходе,
+чтобы не занимать порт 8501: `systemctl --user disable --now project1`.
+Старые лабораторные контейнеры для работы общего проекта не нужны.
 
 На ноутбуке откройте туннель, затем http://localhost:8501:
 
@@ -87,7 +116,8 @@ ssh -N -L 8501:127.0.0.1:8501 home
 ```
 
 Модель `gpt-6-luna`, reasoning `medium`, Responses API через LangChain.
-Ключ автоматически читается из **корневой `../.env`** (`OPENAI_API_KEY`).
+Ключ берётся из **корневой `../.env`** (`OPENAI_API_KEY`). Compose получает его
+через `--env-file .env` и передаёт приложению только ключ и три настройки цены.
 Новый ключ в папке проекта не нужен. Без ключа доступны поиск и отрывки;
 исправление вопроса и генерация требуют API.
 
