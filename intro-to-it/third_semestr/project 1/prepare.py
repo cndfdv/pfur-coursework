@@ -20,7 +20,7 @@ from config import (
     SEARCH_PREFIX,
     SOURCES,
 )
-from opensearchpy.helpers import bulk
+from opensearchpy.helpers import bulk, streaming_bulk
 from retrieval import embeddings, search_client
 
 SETTINGS = {
@@ -126,6 +126,12 @@ def upload(index, offset, chunks, vectors):
         raise RuntimeError("Неполная загрузка bulk")
 
 
+def verify_vectors(index, expected):
+    result = search_client().count(index=index, body={"query": {"exists": {"field": "embedding"}}})
+    if result.get("_shards", {}).get("failed", 0) or result["count"] != expected:
+        raise ValueError(f"{index}: не все векторы готовы")
+
+
 def prepare(source):
     started = perf_counter()
     path, meta, index = identity(source)
@@ -136,6 +142,7 @@ def prepare(source):
             raise ValueError(f"{index}: метаданные чужого индекса")
         if existing.get("ready"):
             verify_count(index, source, meta["count"])
+            verify_vectors(index, meta["count"])
             print(f"{source}: готовый индекс, {meta['count']} чанков", flush=True)
             return index, meta | {"skipped": True, "seconds": 0}
     else:
@@ -178,6 +185,7 @@ def prepare(source):
         raise ValueError(f"{source}: количество строк не совпадает с meta.json")
     client.indices.refresh(index=index)
     verify_count(index, source, offset)
+    verify_vectors(index, offset)
     client.indices.put_settings(index=index, body={"index": {"refresh_interval": "1s"}})
     client.indices.put_mapping(index=index, body={"_meta": meta | {"ready": True}})
     seconds = perf_counter() - started
@@ -188,12 +196,77 @@ def prepare(source):
     }
 
 
-def main():
-    torch.set_num_threads(4)
-    started = perf_counter()
-    results = {source: prepare(source) for source in SOURCES}
+def publish_texts(source):
+    """Опубликовать все тексты, сохранив уже записанные GPU-векторы."""
+    path, meta, index = identity(source)
+    client = search_client()
+    if client.indices.exists(index=index):
+        existing = client.indices.get_mapping(index=index)[index]["mappings"]["_meta"]
+        if any(existing.get(key) != value for key, value in meta.items()):
+            raise ValueError(f"{index}: метаданные чужого индекса")
+    else:
+        client.indices.create(
+            index=index,
+            body={
+                "settings": SETTINGS,
+                "mappings": {
+                    "dynamic": "strict",
+                    "_meta": meta | {"ready": False},
+                    "properties": PROPERTIES,
+                },
+            },
+        )
+
+    def actions():
+        with path.open(encoding="utf-8") as file:
+            for offset, line in enumerate(file):
+                chunk = json.loads(line)
+                if chunk["source"] != source:
+                    raise ValueError(f"{source}: чужой источник в chunks.jsonl")
+                yield {
+                    "_op_type": "create",
+                    "_index": index,
+                    "_id": str(offset),
+                    "_source": {
+                        key: chunk.get(key, "") for key in ("text", "title", "url", "source")
+                    },
+                }
+
+    count = 0
+    for ok, result in streaming_bulk(
+        client,
+        actions(),
+        chunk_size=256,
+        max_chunk_bytes=8 * 1024 * 1024,
+        max_retries=3,
+        raise_on_error=False,
+        raise_on_exception=True,
+        request_timeout=120,
+    ):
+        if not ok and result["create"].get("status") != 409:
+            raise RuntimeError(f"{source}: ошибка загрузки текста: {result}")
+        count += 1
+    if count != meta["count"]:
+        raise ValueError(f"{source}: количество строк не совпадает с meta.json")
+    client.indices.refresh(index=index)
+    verify_count(index, source, count)
+    existing = client.indices.get_mapping(index=index)[index]["mappings"]["_meta"]
+    client.indices.put_mapping(index=index, body={"_meta": existing | {"text_ready": True}})
+    if not existing.get("ready"):
+        client.indices.put_settings(index=index, body={"index": {"refresh_interval": "30s"}})
+    return index, existing | {"text_ready": True}
+
+
+def activate(indexes):
+    """Переключить только переданные источники после проверки готовности."""
     client, actions = search_client(), []
-    for source, (index, _meta) in results.items():
+    for source, index in indexes.items():
+        target = client.indices.get_mapping(index=index)[index]["mappings"].get("_meta", {})
+        if target.get("owner") != SEARCH_PREFIX or target.get("source") != source:
+            raise ValueError(f"{index}: метаданные чужого индекса")
+        if not (target.get("ready") or target.get("text_ready")):
+            raise ValueError(f"{index}: индекс не готов")
+        verify_count(index, source, target["count"])
         alias = f"{SEARCH_PREFIX}-{source}"
         previous = (
             client.indices.get_alias(name=alias) if client.indices.exists_alias(name=alias) else {}
@@ -205,6 +278,13 @@ def main():
             actions.append({"remove": {"index": old, "alias": alias}})
         actions.append({"add": {"index": index, "alias": alias}})
     client.indices.update_aliases(body={"actions": actions})
+
+
+def main():
+    torch.set_num_threads(4)
+    started = perf_counter()
+    results = {source: prepare(source) for source in SOURCES}
+    activate({source: index for source, (index, _meta) in results.items()})
     model = embeddings()
     report = {
         "model": EMBEDDING_MODEL,

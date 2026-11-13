@@ -59,7 +59,8 @@ def show_result(result, number, multiple):
             st.write("— " + step)
     for i, doc in enumerate(result.get("documents", []), 1):
         with st.expander(f"[{i}] {doc.title}"):
-            st.caption(f"{SOURCES[doc.source]} · cosine {doc.score:.3f}")
+            score = f"cosine {doc.score:.3f}" if doc.score is not None else "найден по BM25"
+            st.caption(f"{SOURCES[doc.source]} · {score}")
             st.text(doc.text)
             if doc.url.startswith(("https://", "http://")):
                 st.link_button("Открыть источник", doc.url)

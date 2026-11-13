@@ -30,7 +30,7 @@ class RetrievedDocument:
     title: str
     source: str
     url: str
-    score: float
+    score: float | None
 
 
 class E5Embeddings(Embeddings):
@@ -111,13 +111,14 @@ class IndexStore:
             and meta.get("query_prefix") == QUERY_PREFIX
             and meta.get("max_tokens") == EMBEDDING_MAX_TOKENS
             and meta.get("normalized") is True
-            and meta.get("ready")
+            and (meta.get("ready") or meta.get("text_ready"))
             and meta.get("count", 0) > 0
             and client.count(index=self.index)["count"] == meta["count"]
         ):
             raise ValueError(f"{self.alias}: выполните prepare.py для текущей модели")
         self.document_count = meta.get("documents")
         self.chunk_count = meta["count"]
+        self.vector_ready = bool(meta.get("ready"))
 
     def search(self, query, k=TOP_K):
         vector = embeddings().embed_query(query)
@@ -141,7 +142,11 @@ class IndexStore:
             doc = documents[key]
             if doc["source"] != self.source:
                 raise ValueError("OpenSearch: смешаны источники")
-            cosine = float(np.asarray(doc["embedding"], dtype="float32") @ vector)
+            cosine = (
+                float(np.asarray(doc["embedding"], dtype="float32") @ vector)
+                if "embedding" in doc
+                else None
+            )
             result.append(
                 RetrievedDocument(doc["text"], doc["title"], doc["source"], doc["url"], cosine)
             )

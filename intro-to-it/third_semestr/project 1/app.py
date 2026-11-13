@@ -35,6 +35,10 @@ corpus_caption = (
 st.caption(
     f"{corpus_caption} · OpenSearch + E5-base · {TOP_K} фрагментов на вопрос · GPT-6 Luna, medium"
 )
+if any(not store.vector_ready for store in indexes.values()):
+    st.caption(
+        "Новый корпус доступен через BM25. Смысловой поиск дополняется по мере расчёта векторов."
+    )
 answer_tab, costs_tab, about_tab = st.tabs(["Вопрос и ответ", "Время и стоимость", "Как устроено"])
 with answer_tab:
     with st.form("question_form"):
