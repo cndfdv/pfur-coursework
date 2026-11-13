@@ -61,7 +61,8 @@ def identity(source):
     with path.open("rb") as file:
         for block in iter(lambda: file.read(1024 * 1024), b""):
             digest.update(block)
-    count = json.loads((path.parent / "meta.json").read_text())["chunks"]
+    corpus = json.loads((path.parent / "meta.json").read_text())
+    count = corpus["chunks"]
     meta = dict(
         owner=SEARCH_PREFIX,
         source=source,
@@ -69,6 +70,7 @@ def identity(source):
         revision=EMBEDDING_REVISION,
         sha256=digest.hexdigest(),
         count=count,
+        documents=corpus["documents"],
         dimensions=EMBEDDING_DIM,
         document_prefix=DOCUMENT_PREFIX,
         query_prefix=QUERY_PREFIX,

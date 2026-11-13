@@ -116,6 +116,8 @@ class IndexStore:
             and client.count(index=self.index)["count"] == meta["count"]
         ):
             raise ValueError(f"{self.alias}: выполните prepare.py для текущей модели")
+        self.document_count = meta.get("documents")
+        self.chunk_count = meta["count"]
 
     def search(self, query, k=TOP_K):
         vector = embeddings().embed_query(query)

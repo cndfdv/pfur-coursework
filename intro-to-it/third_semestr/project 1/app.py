@@ -3,6 +3,7 @@
 import os
 
 import streamlit as st
+from config import TOP_K
 from costs import run_question
 from opensearchpy.exceptions import OpenSearchException
 from retrieval import load_indexes
@@ -25,8 +26,14 @@ except (FileNotFoundError, ValueError, RuntimeError, OpenSearchException):
     )
     st.stop()
 
+counts = [store.document_count for store in indexes.values()]
+corpus_caption = (
+    f"{sum(counts):,} документов".replace(",", " ")
+    if all(count is not None for count in counts)
+    else "Хабр, arXiv и Лента"
+)
 st.caption(
-    "29 998 документов · OpenSearch + E5-base · 10 фрагментов на вопрос · GPT-6 Luna, medium"
+    f"{corpus_caption} · OpenSearch + E5-base · {TOP_K} фрагментов на вопрос · GPT-6 Luna, medium"
 )
 answer_tab, costs_tab, about_tab = st.tabs(["Вопрос и ответ", "Время и стоимость", "Как устроено"])
 with answer_tab:

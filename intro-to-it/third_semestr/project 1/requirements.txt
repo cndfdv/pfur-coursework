@@ -1,7 +1,9 @@
 # PyTorch с CUDA уже есть в базовом Docker-образе и в mamba main.
 beautifulsoup4>=4.12,<5
+ijson>=3,<4
 langchain-core>=1,<2
 langchain-openai>=1,<2
+langchain-text-splitters>=1,<2
 langgraph>=1,<2
 numpy>=1.26,<3
 opensearch-py>=3,<4
