@@ -29,3 +29,4 @@ CANDIDATES = 20
 INPUT_PRICE = float(os.getenv("OPENAI_INPUT_PRICE", "0.10"))
 CACHED_PRICE = float(os.getenv("OPENAI_CACHED_PRICE", "0.01"))
 OUTPUT_PRICE = float(os.getenv("OPENAI_OUTPUT_PRICE", "0.50"))
+WEB_SEARCH_PRICE = float(os.getenv("OPENAI_WEB_SEARCH_PRICE", "10"))  # USD / 1000 поисков

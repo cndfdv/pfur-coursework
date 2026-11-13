@@ -1,9 +1,13 @@
 FROM pytorch/pytorch:2.10.0-cuda12.8-cudnn9-runtime
 
 ENV PYTHONUNBUFFERED=1 HF_HOME=/app/data/model-cache TOKENIZERS_PARALLELISM=false OMP_NUM_THREADS=4
+RUN apt-get update && apt-get install -y --no-install-recommends python3.12-venv \
+    && rm -rf /var/lib/apt/lists/*
+RUN python -m venv --system-site-packages /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
 WORKDIR /app
 COPY ["project 1/requirements.txt", "/tmp/project-requirements.txt"]
-RUN pip install --no-cache-dir -r /tmp/project-requirements.txt
+RUN python -m pip install --no-cache-dir -r /tmp/project-requirements.txt
 COPY ["project 1", "/app/project 1"]
 COPY .streamlit /app/.streamlit
 EXPOSE 8501

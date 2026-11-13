@@ -3,11 +3,9 @@
 import os
 
 import streamlit as st
-from config import SOURCES
 from costs import run_question
 from opensearchpy.exceptions import OpenSearchException
 from retrieval import load_indexes
-from security import demo_document, sanitize_documents
 from ui import setup_page, show_costs, show_result
 
 setup_page()
@@ -38,19 +36,6 @@ with answer_tab:
             placeholder="Сколько оперативной памяти у Windows Dev Kit 2023?",
             height=100,
         )
-        source = st.selectbox(
-            "Источник",
-            ["auto", *SOURCES],
-            format_func=lambda s: SOURCES.get(s, "Определить автоматически"),
-        )
-        allow_general = st.checkbox(
-            "Если ответа в документах нет, ответить из знаний модели",
-            help="Такой ответ будет явно помечен и не считается подтверждённым источниками.",
-        )
-        demo = st.checkbox(
-            "Показать защиту от заражённой новости",
-            help="Добавим реальную заражённую статью из материалов курса перед фильтром. Источник — Новости.",
-        )
         submitted = st.form_submit_button("Найти ответ", type="primary")
     if submitted and not question.strip():
         st.info("Введите вопрос в поле выше.")
@@ -58,23 +43,12 @@ with answer_tab:
         st.session_state.pop("last", None)
         history = st.session_state.setdefault("rows", [])
         try:
-            document_filter = sanitize_documents
-            if demo:
-                poisoned = demo_document()
-                source = "news"
-
-                def document_filter(documents):
-                    return sanitize_documents([poisoned, *documents])
-
             with st.spinner("Ищу фрагменты и проверяю ответ…"):
                 results, rows, corrected, parts = run_question(
                     question,
                     indexes,
                     os.getenv("OPENAI_API_KEY"),
-                    source,
-                    document_filter,
                     on_stage=history.append,
-                    allow_general=allow_general,
                 )
             st.session_state["last"] = results, corrected, parts
         except Exception as error:
@@ -96,15 +70,33 @@ with costs_tab:
     show_costs(st.session_state.get("rows", []))
 with about_tab:
     st.graphviz_chart(
-        'digraph { rankdir=LR; node [shape=box, style=rounded]; "Подготовка" -> "Источник"; "Источник" -> "Поиск"; "Поиск" -> "Проверка"; "Проверка" -> "Ответ"; "Проверка" -> "Коррекция"; "Ответ" -> "Самопроверка"; "Самопроверка" -> "Коррекция"; "Коррекция" -> "Поиск"; }'
+        """digraph {
+      rankdir=LR; node [shape=box, style=rounded];
+      "Подготовка" -> "Источник";
+      "Источник" -> "Диалог" -> "Ответ";
+      "Источник" -> "Поиск" -> "Проверка контекста";
+      "Проверка контекста" -> "Генерация" [label="достаточно"];
+      "Проверка контекста" -> "Переформулировка" [label="первая неудача"];
+      "Проверка контекста" -> "Веб-агент" [label="повторная неудача"];
+      "Переформулировка" -> "Поиск";
+      "Генерация" -> "Самопроверка";
+      "Самопроверка" -> "Ответ" [label="подтверждён"];
+      "Самопроверка" -> "Переформулировка" [label="первая неудача"];
+      "Самопроверка" -> "Веб-агент" [label="повторная неудача"];
+      "Веб-агент" -> "Ответ";
+    }"""
     )
     st.markdown("""**Один проект, четыре учебных слоя:**
 
 — LangChain и гибридный поиск в OpenSearch: E5 + kNN ищут по смыслу, BM25 — по словам.
 
-— LangGraph: источник → поиск → проверка → ответ → самопроверка; при необходимости один повтор.
+— LangGraph: источник → поиск → смысловая проверка контекста → ответ → самопроверка.
 
-— Разговорная ветка без поиска и ответ из знаний модели по отдельному разрешению.
+— При неудаче — одна переформулировка и повторный поиск. После второй неудачи
+веб-агент ищет в интернете и отвечает с кликабельными источниками. Всё включено по умолчанию.
+
+— Источник выбирается автоматически: Хабр для ИТ, научные статьи для исследований,
+новости для общих событий. Приветствия получают короткий разговорный ответ.
 
 — Подготовка вопросов, разбиение сравнений и учёт фактических токенов API.
 
@@ -112,6 +104,6 @@ with about_tab:
 
 Исходные данные уже очищены и разделены рекурсивно: 1000 символов, перекрытие 150.
 Тексты и векторы хранятся в OpenSearch, GPU-модель загружается один раз на процесс.
-Проверка релевантности — учебная эвристика, а regex-защита может пропускать атаки
+Проверки контекста и ответа выполняет LLM, а regex-защита может пропускать атаки
 и отбрасывать полезные цитаты с командами. Ответы всегда стоит сверять с источниками.
 """)

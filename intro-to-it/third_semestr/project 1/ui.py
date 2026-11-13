@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
-from config import CACHED_PRICE, INPUT_PRICE, OUTPUT_PRICE, SOURCES
+from config import CACHED_PRICE, INPUT_PRICE, OUTPUT_PRICE, SOURCES, WEB_SEARCH_PRICE
 
 
 @st.cache_data
@@ -48,6 +48,10 @@ def show_result(result, number, multiple):
     if not multiple:
         st.caption("Вопрос: " + result["question"])
     st.write(result["answer"])
+    if result.get("web_sources"):
+        st.caption("Веб-источники ответа")
+        for source in result["web_sources"]:
+            st.link_button(source["title"], source["url"])
     for warning in dict.fromkeys(result.get("warnings", [])):
         st.warning(warning)
     with st.expander("Как получен ответ"):
@@ -65,15 +69,25 @@ def show_costs(rows):
     st.caption(
         f"USD / 1M токенов: вход {INPUT_PRICE}, кэш {CACHED_PRICE}, выход {OUTPUT_PRICE}. Reasoning входит в выход."
     )
+    st.caption(f"Веб-поиск: ${WEB_SEARCH_PRICE:g} / 1000 поисковых обращений + токены.")
     if not rows:
         st.info("После первого вопроса здесь появятся время, токены и стоимость этапов.")
         return
     frame = pd.DataFrame(rows)
-    a, b, c = st.columns(3)
+    a, b, c, d = st.columns(4)
     a.metric("Запросов", frame.request.nunique())
     b.metric("Стоимость API", f"${frame.cost_usd.sum():.6f}")
     c.metric("Общее время", f"{frame.seconds.sum():.2f} с")
-    metrics = ["seconds", "input_tokens", "cached_tokens", "output_tokens", "cost_usd"]
+    frame["web_search_calls"] = frame.get("web_search_calls", 0)
+    d.metric("Веб-поисков", int(frame.web_search_calls.sum()))
+    metrics = [
+        "seconds",
+        "input_tokens",
+        "cached_tokens",
+        "output_tokens",
+        "web_search_calls",
+        "cost_usd",
+    ]
     columns = {
         "seconds": st.column_config.NumberColumn("Секунды", format="%.3f"),
         "cost_usd": st.column_config.NumberColumn("USD", format="$%.8f"),

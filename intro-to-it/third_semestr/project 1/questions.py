@@ -36,24 +36,21 @@ def route_question(question):
     return "habr"
 
 
-def _parts(question, source):
+def _parts(question):
     chunks = [
         q.strip()
         for q in re.split(r"(?<=[.!?])\s+|\s+и\s+(?=(?:как|что|почему)\b)", question, flags=re.I)
         if q.strip()
     ]
     chunks = chunks[:2] + [" ".join(chunks[2:])] if len(chunks) > 3 else chunks
-    return [
-        {"question": q, "route": source if source in ROUTES - {"chat"} else route_question(q)}
-        for q in chunks
-    ]
+    return [{"question": q, "route": route_question(q)} for q in chunks]
 
 
-def prepare_question(question, api_key=None, source="auto"):
+def prepare_question(question, api_key=None):
     question = question.strip()
     if not question:
         raise ValueError("Введите непустой вопрос.")
-    fallback = _parts(question, source)
+    fallback = _parts(question)
     if route_question(question) == "chat":
         return question, [{"question": question, "route": "chat"}], {}
     if not (api_key or os.getenv("OPENAI_API_KEY")):
@@ -81,9 +78,7 @@ def prepare_question(question, api_key=None, source="auto"):
     parts = [
         {
             "question": p.question.strip(),
-            "route": source
-            if source in ROUTES - {"chat"}
-            else (p.route if p.route != "chat" else route_question(p.question)),
+            "route": p.route if p.route != "chat" else route_question(p.question),
         }
         for p in plan.parts
     ]

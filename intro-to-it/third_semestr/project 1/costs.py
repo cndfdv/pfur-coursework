@@ -3,18 +3,18 @@
 from time import perf_counter
 from uuid import uuid4
 
-from config import CACHED_PRICE, INPUT_PRICE, OUTPUT_PRICE
+from config import CACHED_PRICE, INPUT_PRICE, OUTPUT_PRICE, WEB_SEARCH_PRICE
 from graph import build_graph
 from questions import prepare_question
 from security import detect_injection, sanitize_documents
 
 
-def token_cost(input_tokens=0, output_tokens=0, cached_tokens=0):
+def api_cost(input_tokens=0, output_tokens=0, cached_tokens=0, web_search_calls=0):
     return (
         (input_tokens - cached_tokens) * INPUT_PRICE
         + cached_tokens * CACHED_PRICE
         + output_tokens * OUTPUT_PRICE
-    ) / 1_000_000
+    ) / 1_000_000 + web_search_calls * WEB_SEARCH_PRICE / 1000
 
 
 def measurement(request, part, stage, seconds, usage):
@@ -26,7 +26,8 @@ def measurement(request, part, stage, seconds, usage):
         input_tokens=usage.get("input_tokens", 0),
         output_tokens=usage.get("output_tokens", 0),
         cached_tokens=usage.get("cached_tokens", 0),
-        cost_usd=token_cost(**usage),
+        web_search_calls=usage.get("web_search_calls", 0),
+        cost_usd=api_cost(**usage),
     )
 
 
@@ -34,10 +35,8 @@ def run_question(
     question,
     indexes,
     api_key=None,
-    source="auto",
     document_filter=None,
     on_stage=None,
-    allow_general=False,
 ):
     question = question.strip()
     if not question:
@@ -61,11 +60,9 @@ def run_question(
         )
         record(measurement(request, 0, "security", perf_counter() - started, {}))
         return [result], rows, question, []
-    corrected, parts, usage = prepare_question(question, api_key, source)
+    corrected, parts, usage = prepare_question(question, api_key)
     record(measurement(request, 0, "prepare", perf_counter() - started, usage))
-    graph = build_graph(
-        indexes, api_key, source, document_filter or sanitize_documents, allow_general
-    )
+    graph = build_graph(indexes, api_key, document_filter or sanitize_documents)
     results = []
     for number, part in enumerate(parts, 1):
         result = {"question": part["question"], "route": part["route"]}

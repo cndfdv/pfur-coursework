@@ -1,4 +1,4 @@
-"""OpenSearch BM25 + E5: RRF для ранжирования, cosine для графа."""
+"""OpenSearch BM25 + E5: RRF для ранжирования, cosine для отображения."""
 
 from dataclasses import dataclass
 from functools import lru_cache
@@ -129,10 +129,10 @@ class IndexStore:
         if len(response.get("responses", [])) != 2:
             raise RuntimeError("OpenSearch: неполный msearch")
         scores, documents = {}, {}
-        for weight, result in zip((2, 1), response["responses"]):
+        for result in response["responses"]:
             for rank, hit in enumerate(checked_hits(result), 1):
                 key = hit["_id"]
-                scores[key] = scores.get(key, 0) + weight / (60 + rank)
+                scores[key] = scores.get(key, 0) + 1 / (60 + rank)
                 documents[key] = hit["_source"]
         result = []
         for key in sorted(scores, key=scores.get, reverse=True)[:k]:
