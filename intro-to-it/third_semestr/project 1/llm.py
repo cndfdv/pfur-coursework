@@ -1,12 +1,12 @@
 """LangChain Responses API; токены берём из ответа API."""
 
-import json
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 from config import LLM_MODEL, REASONING_EFFORT
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
+from pydantic import BaseModel
 
 
 @dataclass
@@ -15,24 +15,18 @@ class LLMResult:
     input_tokens: int = 0
     output_tokens: int = 0
     cached_tokens: int = 0
+    parsed: BaseModel | None = None
 
 
 def usage(result):
-    return {key: value for key, value in asdict(result).items() if key != "text"}
+    return {
+        "input_tokens": result.input_tokens,
+        "output_tokens": result.output_tokens,
+        "cached_tokens": result.cached_tokens,
+    }
 
 
-def parse_json(text):
-    text = text.strip()
-    if text.startswith("```"):
-        text = text.split("\n", 1)[-1].rsplit("```", 1)[0]
-    try:
-        value = json.loads(text)
-        return value if isinstance(value, dict) else {}
-    except (ValueError, TypeError):
-        return {}
-
-
-def call_llm(prompt, api_key=None, system=""):
+def call_llm(prompt, api_key=None, system="", schema=None):
     key = api_key or os.getenv("OPENAI_API_KEY")
     if not key:
         return LLMResult("Для генерации ответа нужен OPENAI_API_KEY.")
@@ -46,13 +40,22 @@ def call_llm(prompt, api_key=None, system=""):
         max_retries=2,
         store=False,
     )
-    message = model.invoke([SystemMessage(system), HumanMessage(prompt)])
+    messages = [SystemMessage(system), HumanMessage(prompt)]
+    parsed = None
+    if schema is not None:
+        response = model.with_structured_output(
+            schema, method="json_schema", strict=True, include_raw=True
+        ).invoke(messages)
+        message, parsed = response["raw"], response["parsed"]
+    else:
+        message = model.invoke(messages)
     tokens = message.usage_metadata or {}
     return LLMResult(
         message.text,
         int(tokens.get("input_tokens", 0)),
         int(tokens.get("output_tokens", 0)),
         int(tokens.get("input_token_details", {}).get("cache_read", 0)),
+        parsed,
     )
 
 

@@ -79,5 +79,7 @@ def run_question(
                 )
                 result.update(update)
                 started = perf_counter()
+        if part.get("warning"):
+            result.setdefault("warnings", []).append(part["warning"])
         results.append(result)
     return results, rows, corrected, parts
