@@ -21,6 +21,7 @@ PRINT_CSS = """
   }
   .container { width: auto !important; }
   .cell { padding: 4px 0 !important; break-inside: auto; }
+  .text_cell { break-inside: avoid; break-after: avoid; }
   .prompt { display: none !important; }
   .inner_cell, .output_area, .output_subarea {
     width: 100% !important; max-width: 100% !important;
