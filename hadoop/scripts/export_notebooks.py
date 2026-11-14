@@ -20,24 +20,40 @@ PRINT_CSS = """
     box-shadow: none !important;
   }
   .container { width: auto !important; }
-  .cell { padding: 4px 0 !important; break-inside: auto; }
-  .text_cell { break-inside: avoid; break-after: avoid; }
+  .cell, .input, .input_area, .inner_cell, .output_wrapper, .output,
+  .output_area, .output_subarea, pre, blockquote {
+    break-inside: auto !important; page-break-inside: auto !important;
+  }
+  .cell, .input, .output_wrapper, .output, .output_area {
+    display: block !important;
+  }
+  .cell { padding: 2px 0 !important; margin: 0 !important; }
+  .text_cell {
+    break-inside: avoid !important; page-break-inside: avoid !important;
+    break-after: avoid !important; page-break-after: avoid !important;
+  }
   .prompt { display: none !important; }
   .inner_cell, .output_area, .output_subarea {
     width: 100% !important; max-width: 100% !important;
     min-width: 0 !important;
   }
-  .text_cell_render { padding: 3px 0 !important; font-size: 11px; }
-  .text_cell_render h2 { font-size: 17px; }
-  .text_cell_render h3 { font-size: 14px; }
-  .text_cell_render h4 { font-size: 12px; }
-  h1, h2, h3, h4 { break-after: avoid; }
+  .input_area { padding: 2px 5px !important; margin: 0 !important; }
+  .output_subarea { padding: 1px 0 !important; }
+  .highlight { margin: 0 !important; }
+  .text_cell_render { padding: 0 !important; font-size: 11px; }
+  .text_cell_render h2 { font-size: 17px; margin: 7px 0 4px !important; }
+  .text_cell_render h3 { font-size: 14px; margin: 6px 0 3px !important; }
+  .text_cell_render h4 { font-size: 12px; margin: 3px 0 !important; }
+  .text_cell_render p { margin: 4px 0 !important; }
+  hr { margin: 2px 0 5px !important; }
+  h1, h2, h3, h4 { break-after: avoid !important; }
   pre, code, .highlight pre {
     font-family: Menlo, monospace !important;
     font-size: 10px !important; line-height: 1.35 !important;
     white-space: pre-wrap !important; overflow-wrap: anywhere !important;
     word-break: break-all !important;
   }
+  pre { margin: 0 !important; padding: 2px 0 !important; border: 0 !important; }
   .output_subarea pre {
     font-size: 9px !important; word-break: normal !important;
     overflow-wrap: break-word !important;
@@ -47,7 +63,9 @@ PRINT_CSS = """
     word-break: normal !important;
   }
   .output_stderr { display: none !important; }
-  .output_png, .output_html table { break-inside: avoid; }
+  .output_png, .output_html table {
+    break-inside: avoid !important; page-break-inside: avoid !important;
+  }
   .output_png img { max-width: 100% !important; max-height: 235mm; object-fit: contain; }
   table { font-size: 9px !important; }
   .output_scroll { height: auto !important; box-shadow: none !important; }
