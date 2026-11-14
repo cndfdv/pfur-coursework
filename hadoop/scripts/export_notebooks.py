@@ -38,7 +38,10 @@ PRINT_CSS = """
     white-space: pre-wrap !important; overflow-wrap: anywhere !important;
     word-break: break-all !important;
   }
-  .output_subarea pre { font-size: 9px !important; }
+  .output_subarea pre {
+    font-size: 9px !important; word-break: normal !important;
+    overflow-wrap: break-word !important;
+  }
   p code {
     white-space: nowrap !important; overflow-wrap: normal !important;
     word-break: normal !important;
@@ -99,9 +102,11 @@ def split_wide_tables(text: str, width: int = 120) -> str:
             used += lengths[column] + 1
         groups.append(columns)
 
-        for group in groups:
+        for part, group in enumerate(groups, 1):
             if result and result[-1] != "":
                 result.append("")
+            if len(groups) > 1:
+                result.append(f"Таблица, часть {part} из {len(groups)}")
             separator = "+" + "+".join("-" * lengths[c] for c in group) + "+"
             result.extend([separator, "|" + "|".join(rows[0][c] for c in group) + "|", separator])
             result.extend("|" + "|".join(row[c] for c in group) + "|" for row in rows[1:])
@@ -170,7 +175,7 @@ def main() -> None:
     arguments = parser.parse_args()
     if not arguments.chrome.is_file():
         parser.error("Chrome не найден: укажите путь через --chrome")
-    paths = arguments.notebooks or [root / f"lab_{i}/main.ipynb" for i in (3, 4, 5)]
+    paths = arguments.notebooks or [root / f"lab_{i}/main.ipynb" for i in range(1, 7)]
     for path in paths:
         print(export_notebook(path.resolve(), arguments.chrome), flush=True)
 
