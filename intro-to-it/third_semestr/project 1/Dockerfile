@@ -9,6 +9,9 @@ WORKDIR /app
 COPY ["project 1/requirements.txt", "/tmp/project-requirements.txt"]
 RUN python -m pip install --no-cache-dir -r /tmp/project-requirements.txt
 COPY ["project 1", "/app/project 1"]
+COPY shared /app/shared
+COPY lab_6_dlp /app/lab_6_dlp
+COPY lab_7_toxicity /app/lab_7_toxicity
 COPY .streamlit /app/.streamlit
 EXPOSE 8501
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \

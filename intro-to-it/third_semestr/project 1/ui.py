@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
-from config import CACHED_PRICE, INPUT_PRICE, OUTPUT_PRICE, SOURCES, WEB_SEARCH_PRICE
+from config import CACHED_PRICE, INPUT_PRICE, LAB_STAGE, OUTPUT_PRICE, SOURCES, WEB_SEARCH_PRICE
 
 
 @st.cache_data
@@ -38,29 +38,58 @@ def styles():
 def setup_page():
     st.set_page_config(page_title="Project 1 · Поиск по документам", layout="wide")
     st.markdown(styles(), unsafe_allow_html=True)
-    st.caption("ПРАКТИКУМ ПО ПРОГРАММИРОВАНИЮ · PROJECT 1")
+    protection = "DLP" if LAB_STAGE == 6 else "DLP и проверка токсичности"
+    st.caption(f"Практикум по программированию · Лабораторная {LAB_STAGE}")
     st.title("Ответы с опорой на документы")
-    st.write("Хабр, научные статьи и новости — в одном учебном RAG.")
+    st.write(f"Поиск по документам и беседа с моделью. Защита ввода и вывода — {protection}.")
+
+
+def show_preview(preview, include_text=False):
+    if preview["blocked"]:
+        st.warning(preview.get("reason") or "Текст заблокирован.")
+    else:
+        st.success("Текст прошёл проверку.")
+    if include_text and not preview["blocked"]:
+        st.caption("Текст после проверки")
+        st.text(preview["text"])
+    redactions = preview.get("redactions", {})
+    summary = ", ".join(f"{kind} — {count}" for kind, count in sorted(redactions.items()))
+    st.caption(f"Замены DLP: {summary or 'нет'}")
+    score = preview.get("toxicity")
+    if score is not None:
+        st.caption(f"Балл токсичности модели: {score:.3f} по шкале от 0 до 1")
 
 
 def show_result(result, number, multiple):
-    st.subheader(f"{number}. {result['question']}" if multiple else "Ответ")
-    if not multiple:
-        st.caption("Вопрос: " + result["question"])
-    st.write(result["answer"])
-    if result.get("web_sources"):
+    st.subheader(f"Ответ {number}" if multiple else "Ответ")
+    blocked = result.get("blocked", False)
+    if blocked:
+        st.warning(result["answer"] or "Запрос или ответ заблокирован.")
+        st.caption("Измените формулировку в поле выше и отправьте её снова.")
+    else:
+        st.write(result["answer"])
+    safety = result.get("safety", {})
+    if safety:
+        with st.expander("Проверка безопасности"):
+            for direction, label in (("input", "Ввод"), ("output", "Вывод")):
+                if preview := safety.get(direction):
+                    st.markdown(f"**{label}**")
+                    show_preview(preview, include_text=direction == "input")
+    if not blocked and result.get("web_sources"):
         st.caption("Веб-источники ответа")
         for source in result["web_sources"]:
-            st.link_button(source["title"], source["url"])
+            if source["url"].startswith(("https://", "http://")):
+                st.link_button(source["title"], source["url"])
     for warning in dict.fromkeys(result.get("warnings", [])):
         st.warning(warning)
     with st.expander("Как получен ответ"):
         for step in result.get("steps", []):
             st.write("— " + step)
-    for i, doc in enumerate(result.get("documents", []), 1):
+    documents = [] if blocked else result.get("documents", [])
+    for i, doc in enumerate(documents, 1):
         with st.expander(f"[{i}] {doc.title}"):
             score = f"cosine {doc.score:.3f}" if doc.score is not None else "найден по BM25"
-            st.caption(f"{SOURCES[doc.source]} · {score}")
+            st.caption(f"{SOURCES.get(doc.source, 'Учебный пример')} · {score}")
             st.text(doc.text)
             if doc.url.startswith(("https://", "http://")):
                 st.link_button("Открыть источник", doc.url)

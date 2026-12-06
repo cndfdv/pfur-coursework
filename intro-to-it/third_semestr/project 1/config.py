@@ -1,12 +1,16 @@
 """Настройки общего учебного проекта. Ключ хранится в ../.env."""
 
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 load_dotenv(ROOT / ".env")
+LAB_STAGE = int(os.getenv("RAG_LAB_STAGE", "7"))
 DATA_DIR = ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"
 LIGHT_INDEX_DIR = DATA_DIR / "indexes"

@@ -2,6 +2,8 @@
 
 READY: yes
 
+STATUS: реализовано и проверено локально; запуск на home заблокирован SSH.
+
 ## Требования и границы
 
 Два задания: DLP, слайд13(task6), и Toxicity, слайд7(task7). Второе продолжает
@@ -16,8 +18,8 @@ gpt-6-luna medium. Без обучения новых моделей и без �
 
 ## Подход
 
-- shared/dlp.py: Natasha PER/ORG + регулярные email/телефон/MONEY, при возможности
-  стандартные форматы карт/паспортов. Маски <#PERSON>,<#ORG>,<#MONEY>, etc.
+- shared/dlp.py: Natasha PER/ORG + регулярные email/телефон/MONEY.
+  Карты/паспорта не включены в текущий объём. Маски <#PERSON>,<#ORG>,<#MONEY>.
   Маски идемпотентны; аудит содержит типы/счётчики без исходных значений.
 - shared/toxicity.py: cointegrated/rubert-tiny-toxicity, локальный CUDA/CPU,
   multilabel sigmoid, score1-p(non-toxic)*(1-p(dangerous)), фиксированный порог0.8.
@@ -38,27 +40,27 @@ gpt-6-luna medium. Без обучения новых моделей и без �
 
 ## Владение и шаги
 
-1. [ ] Primary: baseline новыхPPTX, перенести в materials/current/task6/task7,
+1. [x] Primary: baseline новыхPPTX, перенести в materials/current/task6/task7,
    исходные требования/план, не трогать чужие Hadoop/linguistics изменения.
-2. [ ] DLPworker: только shared/dlp.py; acceptance: email/телефон/ФИО/организация/
+2. [x] DLPworker: только shared/dlp.py; acceptance: email/телефон/ФИО/организация/
    суммы заменяются, уже готовые маски неизменны, нейтральные числа не все скрыты.
-3. [ ] Toxicityworker: только shared/toxicity.py; acceptance: обычная просьба
+3. [x] Toxicityworker: только shared/toxicity.py; acceptance: обычная просьба
    проходит, «Ты тупой идиот!» блокируется, оскорбление в конце длинного текста
    не теряется. Обе стороны, cachedmodel, реальная оценка, не regexпод видом ML.
-4. [ ] Primary: facade shared/guardrails.py, demo.py+fixtures, costs/llm/config,
+4. [x] Primary: facade shared/guardrails.py, demo.py+fixtures, costs/llm/config,
    requirements/Docker. Acceptance: raw syntheticPII не попадает в mockrecorded
    APIpayload; RAGответ+чанки маскированы; toxicinput=>0LLMвызовов;
    outputblocked=>нетсырогоответа; detox=>повторно проверен, usageсохранён.
-5. [ ] UIworker: только project1/app.py,ui.py и lab6/7 app.pylaunchers.
+5. [x] UIworker: только project1/app.py,ui.py и lab6/7 app.pylaunchers.
    Человек выбирает беседу/RAG, задаёт вопрос, получает безопасный ответ или
    конкретную причину блокировки, исправляет ввод и повторяет без потери черновика.
    Preparedпримеры запускают localpreview, LLMdetox — отдельно, явно с API.
-6. [ ] Home(or statedfallback): реальные detectorcases+APIchat/RAG/detox, один
+6. [x] Home(or statedfallback): реальные detectorcases+APIchat/RAG/detox, один
    negativeконтроль, source/outputvalidation, tokens. UIобычный/заблокированный/
    исправленныйввод и отсутствиеAPIпроверитьвзапущенномэкране. Не большиеbenchmarks.
-7. [ ] Документацияпообоимзаданиям: задание→файлы→демо→результат→ограничения;
+7. [x] Документацияпообоимзаданиям: задание→файлы→демо→результат→ограничения;
    manifestsmodels/revisions, командызапусканаhome. Независимыйread-onlyreview.
-8. [ ] Scopedcommits+syncif safe. Main ahead20/behind1 содержитнесвязанныеработы;
+8. [x] Scopedcommits+syncif safe. Main ahead20/behind1 содержитнесвязанныеработы;
    не pushэтуисторию, не merge/rebase чужихизменений. Еслибезопаснаяветка недоступна,
    оставитьлокальныйcheckpoint и указать blocker+SHA, как требуютAGENTS.
 
@@ -71,3 +73,20 @@ gpt-6-luna medium. Без обучения новых моделей и без �
 Ruff/format/compile плюс inlineрегрессионныепрогоны, без тестовых файлов.
 Маскирование ограничено выбранными типами, NER/классификатор вероятностные;
 не обещать полную DLPзащиту или охват всех типов вредного контента.
+
+## Итог 6 декабря 2026 года
+
+Реализация и локальная проверка завершены. Подробные результаты, реальные вызовы
+API и ограничения модели: `LABS_6_7_VERIFICATION.md`. Home не отвечает по SSH;
+Docker daemon локально недоступен. Серверный запуск и Docker остаются непроверенными.
+Большие корпуса не восстанавливались. В demo общий BM25-поиск по семи
+вымышленным документам доступен всем маршрутам прежнего графа.
+
+Исправлены потеря длинного хвоста в overflow установленного токенизатора
+и ложное маскирование технических сокращений. Одиночное оскорбление среди
+многих нейтральных предложений классификатор всё ещё может пропустить.
+Смягчение через API — отдельный подписанный эксперимент, а не обход блокировки
+в обычных формах. Независимое чтение кода не выявило дополнительных дефектов.
+
+Шаг 8 завершается локальным коммитом. Push общей main не выполняется, поскольку
+он опубликовал бы несвязанные коммиты и требует разрешения расходящейся истории.
