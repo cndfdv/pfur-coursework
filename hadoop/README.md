@@ -13,11 +13,21 @@ jupyter lab
 В лабораторной 3 рядом с ноутбуком лежит
 `WA_Fn-UseC_-Telco-Customer-Churn.csv`, в работах 4 и 5 — `adult.data`.
 В работе 6 используется `haberman.data` рядом с ноутбуком.
+В работе 7 — `wine.data` (Wine из UCI, не Wine Quality).
 Telco взят из [репозитория IBM](https://github.com/IBM/telco-customer-churn-on-icp4d/tree/master/data),
 Adult — из [UCI](https://archive.ics.uci.edu/dataset/2/adult).
 Haberman — [UCI, S. Haberman (1976)](https://archive.ics.uci.edu/dataset/43/haberman+s+survival),
 лицензия CC BY 4.0. Для варианта 7 используются возраст и год операции;
 метка 1 означает смерть в течение пяти лет, метка 0 — выживание не менее пяти лет.
+Wine — [UCI, S. Aeberhard и M. Forina (1992)](https://archive.ics.uci.edu/dataset/109/wine),
+лицензия CC BY 4.0. В нём 178 образцов и 13 химических признаков;
+столбец класса не используется для обучения кластеризации и выбора K.
+
+Для уже созданного окружения зависимости можно обновить так:
+
+```bash
+mamba env update -n hadoop -f environment.yml
+```
 
 Повторный запуск работы из её каталога:
 
@@ -25,7 +35,7 @@ Haberman — [UCI, S. Haberman (1976)](https://archive.ics.uci.edu/dataset/43/ha
 mamba run -n hadoop jupyter nbconvert --to notebook --execute --inplace main.ipynb --ExecutePreprocessor.timeout=600
 ```
 
-По умолчанию скрипт экспортирует ноутбуки всех лабораторных 1–6 в PDF рядом с ними. Для экспорта нужен установленный Google Chrome:
+По умолчанию скрипт экспортирует ноутбуки всех лабораторных 1–7 в PDF рядом с ними. Для экспорта нужен установленный Google Chrome:
 
 ```bash
 mamba run -n hadoop python scripts/export_notebooks.py
@@ -35,6 +45,12 @@ mamba run -n hadoop python scripts/export_notebooks.py
 
 ```bash
 mamba run -n hadoop python scripts/export_notebooks.py lab_6/main.ipynb
+```
+
+Экспорт седьмой работы:
+
+```bash
+mamba run -n hadoop python scripts/export_notebooks.py lab_7/main.ipynb
 ```
 
 Экспорт использует сохранённые результаты: все кодовые ячейки должны быть выполнены
