@@ -38,3 +38,12 @@
 - [Нейронные сети, первый семестр](neural-networks/semestr_1/README.md): ноутбуки, пояснения и готовые отчёты. Работы второго семестра находятся в `neural-networks/semestr_2/`.
 - [Информационная безопасность](it_secur/lab_1/README.md): описание Excel-книги и контрольные результаты.
 - [NoSQL](nosql/README.md): Redis в Docker и реализации кэша, WAL и SSTable; [Java](java/README.md): JDK 23 и Maven.
+
+### Веса ResNet
+
+[Лабораторная работа по ResNet](neural-networks/semestr_2/lab_2/main.ipynb)
+загружает предобученные веса через TorchVision при первом запуске. Для запуска
+без сети заранее скачайте [ResNet-34](https://download.pytorch.org/models/resnet34-b627a593.pth)
+и [ResNet-152](https://download.pytorch.org/models/resnet152-f82ba261.pth). Положите
+их с исходными именами в `neural-networks/semestr_2/lab_2/data/torch/checkpoints/`.
+Эта папка используется как локальный кеш весов.
