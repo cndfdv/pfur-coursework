@@ -1,0 +1,9 @@
+{
+  "model": "news_upos_skipgram_300_5_2019",
+  "url": "https://vectors.nlpl.eu/repository/20/184.zip",
+  "member": "model.bin",
+  "prefix_keys": 1000,
+  "dimensions": 300,
+  "eligible_in_prefix": 934,
+  "license": "CC BY; см. каталог RusVectores/NLPL"
+}

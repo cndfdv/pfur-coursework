@@ -1,0 +1,13 @@
+# newdoc id = n02078
+# sent_id = n02078004
+# text = Высокие показатели в Азии подталкивают рынки к росту.
+# english_text = The good numbers in Asia promptly pushed the stock markets up.
+1	Высокие	высокий	ADJ	JJ	Case=Nom|Degree=Pos|Number=Plur	2	amod	_	_
+2	показатели	показатель	NOUN	NN	Animacy=Inan|Case=Nom|Gender=Masc|Number=Plur	5	nsubj	_	_
+3	в	в	ADP	IN	_	4	case	_	_
+4	Азии	Азия	PROPN	NNP	Animacy=Inan|Case=Loc|Gender=Fem|Number=Sing	2	nmod	_	_
+5	подталкивают	подталкивать	VERB	VBC	Aspect=Imp|Mood=Ind|Number=Plur|Person=3|Tense=Pres|VerbForm=Fin|Voice=Act	0	root	_	_
+6	рынки	рынок	NOUN	NN	Animacy=Inan|Case=Acc|Gender=Masc|Number=Plur	5	obj	_	_
+7	к	к	ADP	IN	_	8	case	_	_
+8	росту	рост	NOUN	NN	Animacy=Inan|Case=Dat|Gender=Masc|Number=Sing	5	obl	_	SpaceAfter=No
+9	.	.	PUNCT	.	_	5	punct	_	_
