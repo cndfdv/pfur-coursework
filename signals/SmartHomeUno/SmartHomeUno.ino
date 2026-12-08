@@ -8,6 +8,7 @@ const byte SOUND_LED = 11, TRIG = 8, RGB_R = 9, RGB_G = 10, RGB_B = 6;
 const byte LIGHT = A0, RGB_BRIGHTNESS = A1;
 const unsigned long CLAP_GAP_MS = 300, MIC_QUIET_MS = 180;
 const unsigned long MIC_BURST_GAP_MS = 55, MIC_BURST_MAX_MS = 150;
+const unsigned long LCD_REFRESH_MS = 250;
 
 // Настройки конкретных модулей.
 const bool LIGHT_USE_INTERNAL_PULLUP = true;  // Фоторезистор между A0 и GND.
@@ -53,6 +54,23 @@ unsigned long measureEcho() {
   return pulseIn(ECHO, HIGH, 25000UL);  // 0 при отсутствии отражения.
 }
 
+void showStatus(unsigned long echoUs, bool dark, const char* color, bool ledOn) {
+  char row[17];
+  const char* lightState = dark ? "DARK" : "LIGHT";
+  if (echoUs) {
+    snprintf(row, sizeof(row), "Dist %3lucm %-5s", (echoUs + 29) / 58, lightState);
+  } else {
+    snprintf(row, sizeof(row), "Dist  --cm %-5s", lightState);
+  }
+  lcd.setCursor(0, 0);
+  lcd.print(row);
+
+  snprintf(row, sizeof(row), "%-5s LED%c BEEP%c", color,
+           ledOn ? '+' : '-', buzzerOn ? '+' : '-');
+  lcd.setCursor(0, 1);
+  lcd.print(row);
+}
+
 void setup() {
   Serial.begin(9600);
   pinMode(LIGHT, LIGHT_USE_INTERNAL_PULLUP ? INPUT_PULLUP : INPUT);
@@ -68,8 +86,12 @@ void setup() {
     pinMode(pin, OUTPUT);
   }
   lcdReady = (lcd.begin(16, 2) == 0);
-  if (lcdReady) lcd.backlight();
-  else Serial.println(F("LCD not found: check SDA, SCL, power"));
+  if (lcdReady) {
+    lcd.backlight();
+    Serial.println(F("LCD ready"));
+  } else {
+    Serial.println(F("LCD not found: check SDA, SCL, power"));
+  }
   attachInterrupt(digitalPinToInterrupt(MIC_DO), onMicEdge,
                   MIC_ACTIVE_LOW ? FALLING : RISING);
   buzzerChangedAt = millis();
@@ -77,7 +99,7 @@ void setup() {
 
 void loop() {
   static bool dark = false, sound = false, ledLatched = false;
-  static unsigned long clapAt, lastReport;
+  static unsigned long clapAt, lastReport, lastLcdRefresh;
   static int previous = -1;
   static int previousRgbPercent = -1;
   int light = analogRead(LIGHT);
@@ -117,18 +139,18 @@ void loop() {
   }
   int state = dark + 2 * sound + 4 * nearObject + 8 * key + 16 * buzzerOn + 32 * ledOn;
   int rgbPercent = (rgbPwm * 100U + 127U) / 255U;
-  bool displayChanged = state != previous || rgbPercent != previousRgbPercent;
-  if (displayChanged || now - lastReport >= 1000) {
+  bool stateChanged = state != previous;
+  if (lcdReady && (stateChanged || now - lastLcdRefresh >= LCD_REFRESH_MS)) {
+    const char* color = rgbRed ? "RED" : "GREEN";
+    if (!rgbPwm) color = "OFF";
+    showStatus(echoUs, dark, color, ledOn);
+    lastLcdRefresh = now;
+  }
+  if (stateChanged || rgbPercent != previousRgbPercent || now - lastReport >= 1000) {
     char inputs[17], outputs[17];
     snprintf(inputs, sizeof(inputs), "D%d S%d N%d K%d", dark, sound, nearObject, key);
     snprintf(outputs, sizeof(outputs), "%c%3d%% B%d LED%d",
              rgbRed ? 'R' : 'G', rgbPercent, buzzerOn, ledOn);
-    if (lcdReady && displayChanged) {
-      lcd.setCursor(0, 0);
-      lcd.print(inputs);
-      lcd.setCursor(0, 1);
-      lcd.print(outputs);
-    }
     Serial.print(inputs); Serial.print(F(" RGB")); Serial.print(outputs);
     Serial.print(F("  A0=")); Serial.print(light);
     Serial.print(F("  DO=")); Serial.print(digitalRead(MIC_DO));
