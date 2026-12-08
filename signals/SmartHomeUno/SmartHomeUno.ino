@@ -3,9 +3,10 @@
 #include <hd44780.h>
 #include <hd44780ioClass/hd44780_I2Cexp.h>
 
-const byte BUTTON = 2, MIC_DO = 3, ECHO = 4, LASER_CONTROL = 5, INDICATOR = 6;
-const byte TRIG = 8, RGB_R = 9, RGB_G = 10, RGB_B = 11, LIGHT = A0;
-const unsigned long LASER_PULSE_MS = 300, LASER_PAUSE_MS = 180;
+const byte BUTTON = 2, MIC_DO = 3, ECHO = 4, BUZZER = 5, LASER_CONTROL = 11;
+const byte TRIG = 8, RGB_R = 9, RGB_G = 10, RGB_B = 6;
+const byte LIGHT = A0, RGB_BRIGHTNESS = A1;
+const unsigned long BUZZER_PULSE_MS = 300, MIC_QUIET_MS = 180;
 
 // Настройки конкретных модулей.
 const bool LIGHT_USE_INTERNAL_PULLUP = true;  // Фоторезистор между A0 и GND.
@@ -13,14 +14,29 @@ const bool DARK_READS_LOW = false;
 const int DARK_ON = 350, DARK_OFF = 450;  // После учёта направления шкалы.
 const bool MIC_ACTIVE_LOW = true;
 const bool RGB_COMMON_ANODE = false;
+const bool ACTIVE_BUZZER = false;  // true: активный модуль с логическим входом HIGH.
 
 hd44780_I2Cexp lcd;
 bool lcdReady;
 volatile bool micEdge = false;
-unsigned long clapAt;
+bool buzzerOn = false;
+unsigned long buzzerStoppedAt;
 
 void onMicEdge() {
   micEdge = true;
+}
+
+void setBuzzer(bool on, unsigned long now) {
+  if (on == buzzerOn) return;
+  buzzerOn = on;
+  if (ACTIVE_BUZZER) {
+    digitalWrite(BUZZER, on);
+  } else if (on) {
+    tone(BUZZER, 880);
+  } else {
+    noTone(BUZZER);
+  }
+  if (!on) buzzerStoppedAt = now;
 }
 
 unsigned long measureEcho() {
@@ -39,9 +55,9 @@ void setup() {
   pinMode(MIC_DO, INPUT_PULLUP);
   pinMode(ECHO, INPUT);
   pinMode(TRIG, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
   digitalWrite(LASER_CONTROL, LOW);
   pinMode(LASER_CONTROL, OUTPUT);
-  pinMode(INDICATOR, OUTPUT);
   const byte rgbPins[] = {RGB_R, RGB_G, RGB_B};
   for (byte pin : rgbPins) {
     digitalWrite(pin, RGB_COMMON_ANODE ? HIGH : LOW);
@@ -52,13 +68,14 @@ void setup() {
   else Serial.println(F("LCD not found: check SDA, SCL, power"));
   attachInterrupt(digitalPinToInterrupt(MIC_DO), onMicEdge,
                   MIC_ACTIVE_LOW ? FALLING : RISING);
-  clapAt = millis() - LASER_PULSE_MS;
+  buzzerStoppedAt = millis();
 }
 
 void loop() {
   static bool dark = false, sound = false;
-  static unsigned long lastReport;
+  static unsigned long clapAt, lastReport;
   static int previous = -1;
+  static int previousRgbPercent = -1;
   int light = analogRead(LIGHT);
   int brightness = DARK_READS_LOW ? light : 1023 - light;
   if (brightness < DARK_ON) dark = true;
@@ -72,26 +89,29 @@ void loop() {
   bool clap = micEdge;
   micEdge = false;
   interrupts();
-  // Новый фронт DO запускает один импульс после паузы.
-  if (clap && now - clapAt >= LASER_PULSE_MS + LASER_PAUSE_MS) {
+  // Игнорируем звук пищалки и короткое эхо после её выключения.
+  if (clap && !buzzerOn && !key && now - buzzerStoppedAt >= MIC_QUIET_MS) {
     sound = true;
     clapAt = now;
   }
-  if (now - clapAt >= LASER_PULSE_MS) sound = false;
-  bool lamp = dark || key, indicator = nearObject || key;
-  bool rgbLevel = RGB_COMMON_ANODE ? !lamp : lamp;
-  digitalWrite(RGB_R, rgbLevel);
-  digitalWrite(RGB_G, rgbLevel);
-  digitalWrite(RGB_B, rgbLevel);
-  digitalWrite(INDICATOR, indicator);
-  digitalWrite(LASER_CONTROL, sound);
+  if (now - clapAt >= BUZZER_PULSE_MS) sound = false;
+  byte rgbPwm = (dark || key) ? analogRead(RGB_BRIGHTNESS) / 4 : 0;
+  byte rgbLevel = RGB_COMMON_ANODE ? 255 - rgbPwm : rgbPwm;
+  analogWrite(RGB_R, rgbLevel);
+  analogWrite(RGB_G, rgbLevel);
+  analogWrite(RGB_B, rgbLevel);
+  bool laserOn = nearObject || key;
+  digitalWrite(LASER_CONTROL, laserOn);
+  setBuzzer(sound || key, now);
 
   int state = dark + 2 * sound + 4 * nearObject + 8 * key;
-  if (state != previous || now - lastReport >= 1000) {
+  int rgbPercent = (rgbPwm * 100U + 127U) / 255U;
+  bool displayChanged = state != previous || rgbPercent != previousRgbPercent;
+  if (displayChanged || now - lastReport >= 1000) {
     char inputs[17], outputs[17];
     snprintf(inputs, sizeof(inputs), "D%d S%d N%d K%d", dark, sound, nearObject, key);
-    snprintf(outputs, sizeof(outputs), "RGB%d LS%d LED%d", lamp, sound, indicator);
-    if (lcdReady && state != previous) {
+    snprintf(outputs, sizeof(outputs), "RGB%3d%% B%d L%d", rgbPercent, buzzerOn, laserOn);
+    if (lcdReady && displayChanged) {
       lcd.setCursor(0, 0);
       lcd.print(inputs);
       lcd.setCursor(0, 1);
@@ -105,6 +125,7 @@ void loop() {
     else Serial.println('-');
     lastReport = now;
     previous = state;
+    previousRgbPercent = rgbPercent;
   }
   delay(60);  // Пауза между запусками HC-SR04.
 }
