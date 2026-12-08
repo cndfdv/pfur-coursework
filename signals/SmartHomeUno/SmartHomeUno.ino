@@ -3,10 +3,11 @@
 #include <hd44780.h>
 #include <hd44780ioClass/hd44780_I2Cexp.h>
 
-const byte BUTTON = 2, MIC_DO = 3, ECHO = 4, BUZZER = 5, LASER_CONTROL = 7;
-const byte NIGHT_LED = 11, TRIG = 8, RGB_R = 9, RGB_G = 10, RGB_B = 6;
+const byte BUTTON = 2, MIC_DO = 3, ECHO = 4, BUZZER = 5;
+const byte SOUND_LED = 11, TRIG = 8, RGB_R = 9, RGB_G = 10, RGB_B = 6;
 const byte LIGHT = A0, RGB_BRIGHTNESS = A1;
-const unsigned long BUZZER_PULSE_MS = 300, MIC_QUIET_MS = 180;
+const unsigned long DARK_BEEP_MS = 150, DARK_BEEP_INTERVAL_MS = 1200;
+const unsigned long CLAP_GAP_MS = 300, MIC_QUIET_MS = 180;
 
 // Настройки конкретных модулей.
 const bool LIGHT_USE_INTERNAL_PULLUP = true;  // Фоторезистор между A0 и GND.
@@ -56,9 +57,7 @@ void setup() {
   pinMode(ECHO, INPUT);
   pinMode(TRIG, OUTPUT);
   pinMode(BUZZER, OUTPUT);
-  pinMode(NIGHT_LED, OUTPUT);
-  digitalWrite(LASER_CONTROL, LOW);
-  pinMode(LASER_CONTROL, OUTPUT);
+  pinMode(SOUND_LED, OUTPUT);
   const byte rgbPins[] = {RGB_R, RGB_G, RGB_B};
   for (byte pin : rgbPins) {
     digitalWrite(pin, RGB_COMMON_ANODE ? HIGH : LOW);
@@ -73,8 +72,8 @@ void setup() {
 }
 
 void loop() {
-  static bool dark = false, sound = false;
-  static unsigned long clapAt, lastReport;
+  static bool dark = false, wasDark = false, sound = false, ledLatched = false;
+  static unsigned long clapAt, darkBeepAt, lastReport;
   static int previous = -1;
   static int previousRgbPercent = -1;
   int light = analogRead(LIGHT);
@@ -90,14 +89,20 @@ void loop() {
   bool clap = micEdge;
   micEdge = false;
   interrupts();
-  // Игнорируем звук пищалки и короткое эхо после её выключения.
-  if (clap && !buzzerOn && !key && now - buzzerStoppedAt >= MIC_QUIET_MS) {
+  if (sound && now - clapAt >= CLAP_GAP_MS) sound = false;
+  // Переключаем диод только по новому хлопку вне сигнала пищалки.
+  if (clap && !sound && !buzzerOn && !key && now - buzzerStoppedAt >= MIC_QUIET_MS) {
     sound = true;
     clapAt = now;
+    ledLatched = !ledLatched;
   }
-  if (now - clapAt >= BUZZER_PULSE_MS) sound = false;
-  digitalWrite(NIGHT_LED, dark);
-  byte rgbPwm = analogRead(RGB_BRIGHTNESS) / 4;
+  if (dark && (!wasDark || now - darkBeepAt >= DARK_BEEP_INTERVAL_MS)) darkBeepAt = now;
+  wasDark = dark;
+  setBuzzer(key || (dark && now - darkBeepAt < DARK_BEEP_MS), now);
+
+  bool ledOn = key || ledLatched;
+  digitalWrite(SOUND_LED, ledOn);
+  byte rgbPwm = key ? 255 : analogRead(RGB_BRIGHTNESS) / 4;
   const byte rgbOff = RGB_COMMON_ANODE ? HIGH : LOW;
   byte rgbLevel = RGB_COMMON_ANODE ? 255 - rgbPwm : rgbPwm;
   if (nearObject) {
@@ -107,18 +112,14 @@ void loop() {
     digitalWrite(RGB_R, rgbOff);
     analogWrite(RGB_G, rgbLevel);
   }
-  bool laserOn = nearObject || key;
-  digitalWrite(LASER_CONTROL, laserOn);
-  setBuzzer(sound || key, now);
-
-  int state = dark + 2 * sound + 4 * nearObject + 8 * key;
+  int state = dark + 2 * sound + 4 * nearObject + 8 * key + 16 * buzzerOn + 32 * ledOn;
   int rgbPercent = (rgbPwm * 100U + 127U) / 255U;
   bool displayChanged = state != previous || rgbPercent != previousRgbPercent;
   if (displayChanged || now - lastReport >= 1000) {
     char inputs[17], outputs[17];
     snprintf(inputs, sizeof(inputs), "D%d S%d N%d K%d", dark, sound, nearObject, key);
-    snprintf(outputs, sizeof(outputs), "%c%3d%% B%d L%d LED%d",
-             nearObject ? 'R' : 'G', rgbPercent, buzzerOn, laserOn, dark);
+    snprintf(outputs, sizeof(outputs), "%c%3d%% B%d LED%d",
+             nearObject ? 'R' : 'G', rgbPercent, buzzerOn, ledOn);
     if (lcdReady && displayChanged) {
       lcd.setCursor(0, 0);
       lcd.print(inputs);
