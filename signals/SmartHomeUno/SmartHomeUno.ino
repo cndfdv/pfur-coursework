@@ -104,10 +104,11 @@ void loop() {
   }
   bool ledOn = key || ledLatched;
   digitalWrite(SOUND_LED, ledOn);
+  bool rgbRed = nearObject || key;
   byte rgbPwm = key ? 255 : analogRead(RGB_BRIGHTNESS) / 4;
   const byte rgbOff = RGB_COMMON_ANODE ? HIGH : LOW;
   byte rgbLevel = RGB_COMMON_ANODE ? 255 - rgbPwm : rgbPwm;
-  if (nearObject) {
+  if (rgbRed) {
     digitalWrite(RGB_G, rgbOff);
     analogWrite(RGB_R, rgbLevel);
   } else {
@@ -121,7 +122,7 @@ void loop() {
     char inputs[17], outputs[17];
     snprintf(inputs, sizeof(inputs), "D%d S%d N%d K%d", dark, sound, nearObject, key);
     snprintf(outputs, sizeof(outputs), "%c%3d%% B%d LED%d",
-             nearObject ? 'R' : 'G', rgbPercent, buzzerOn, ledOn);
+             rgbRed ? 'R' : 'G', rgbPercent, buzzerOn, ledOn);
     if (lcdReady && displayChanged) {
       lcd.setCursor(0, 0);
       lcd.print(inputs);
