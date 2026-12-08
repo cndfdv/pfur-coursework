@@ -3,8 +3,8 @@
 #include <hd44780.h>
 #include <hd44780ioClass/hd44780_I2Cexp.h>
 
-const byte BUTTON = 2, MIC_DO = 3, ECHO = 4, BUZZER = 5, LASER_CONTROL = 11;
-const byte TRIG = 8, RGB_R = 9, RGB_G = 10, RGB_B = 6;
+const byte BUTTON = 2, MIC_DO = 3, ECHO = 4, BUZZER = 5, LASER_CONTROL = 7;
+const byte NIGHT_LED = 11, TRIG = 8, RGB_R = 9, RGB_G = 10, RGB_B = 6;
 const byte LIGHT = A0, RGB_BRIGHTNESS = A1;
 const unsigned long BUZZER_PULSE_MS = 300, MIC_QUIET_MS = 180;
 
@@ -56,6 +56,7 @@ void setup() {
   pinMode(ECHO, INPUT);
   pinMode(TRIG, OUTPUT);
   pinMode(BUZZER, OUTPUT);
+  pinMode(NIGHT_LED, OUTPUT);
   digitalWrite(LASER_CONTROL, LOW);
   pinMode(LASER_CONTROL, OUTPUT);
   const byte rgbPins[] = {RGB_R, RGB_G, RGB_B};
@@ -95,8 +96,8 @@ void loop() {
     clapAt = now;
   }
   if (now - clapAt >= BUZZER_PULSE_MS) sound = false;
+  digitalWrite(NIGHT_LED, dark);
   byte rgbPwm = analogRead(RGB_BRIGHTNESS) / 4;
-  if (!dark && !key) rgbPwm /= 2;
   const byte rgbOff = RGB_COMMON_ANODE ? HIGH : LOW;
   byte rgbLevel = RGB_COMMON_ANODE ? 255 - rgbPwm : rgbPwm;
   if (nearObject) {
@@ -116,15 +117,15 @@ void loop() {
   if (displayChanged || now - lastReport >= 1000) {
     char inputs[17], outputs[17];
     snprintf(inputs, sizeof(inputs), "D%d S%d N%d K%d", dark, sound, nearObject, key);
-    snprintf(outputs, sizeof(outputs), "RGB%c%3d%% B%d L%d",
-             nearObject ? 'R' : 'G', rgbPercent, buzzerOn, laserOn);
+    snprintf(outputs, sizeof(outputs), "%c%3d%% B%d L%d LED%d",
+             nearObject ? 'R' : 'G', rgbPercent, buzzerOn, laserOn, dark);
     if (lcdReady && displayChanged) {
       lcd.setCursor(0, 0);
       lcd.print(inputs);
       lcd.setCursor(0, 1);
       lcd.print(outputs);
     }
-    Serial.print(inputs); Serial.print(' '); Serial.print(outputs);
+    Serial.print(inputs); Serial.print(F(" RGB")); Serial.print(outputs);
     Serial.print(F("  A0=")); Serial.print(light);
     Serial.print(F("  DO=")); Serial.print(digitalRead(MIC_DO));
     Serial.print(F("  cm="));
