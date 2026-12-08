@@ -95,11 +95,17 @@ void loop() {
     clapAt = now;
   }
   if (now - clapAt >= BUZZER_PULSE_MS) sound = false;
-  byte rgbPwm = (dark || key) ? analogRead(RGB_BRIGHTNESS) / 4 : 0;
+  byte rgbPwm = analogRead(RGB_BRIGHTNESS) / 4;
+  if (!dark && !key) rgbPwm /= 2;
+  const byte rgbOff = RGB_COMMON_ANODE ? HIGH : LOW;
   byte rgbLevel = RGB_COMMON_ANODE ? 255 - rgbPwm : rgbPwm;
-  analogWrite(RGB_R, rgbLevel);
-  analogWrite(RGB_G, rgbLevel);
-  analogWrite(RGB_B, rgbLevel);
+  if (nearObject) {
+    digitalWrite(RGB_G, rgbOff);
+    analogWrite(RGB_R, rgbLevel);
+  } else {
+    digitalWrite(RGB_R, rgbOff);
+    analogWrite(RGB_G, rgbLevel);
+  }
   bool laserOn = nearObject || key;
   digitalWrite(LASER_CONTROL, laserOn);
   setBuzzer(sound || key, now);
@@ -110,7 +116,8 @@ void loop() {
   if (displayChanged || now - lastReport >= 1000) {
     char inputs[17], outputs[17];
     snprintf(inputs, sizeof(inputs), "D%d S%d N%d K%d", dark, sound, nearObject, key);
-    snprintf(outputs, sizeof(outputs), "RGB%3d%% B%d L%d", rgbPercent, buzzerOn, laserOn);
+    snprintf(outputs, sizeof(outputs), "RGB%c%3d%% B%d L%d",
+             nearObject ? 'R' : 'G', rgbPercent, buzzerOn, laserOn);
     if (lcdReady && displayChanged) {
       lcd.setCursor(0, 0);
       lcd.print(inputs);
