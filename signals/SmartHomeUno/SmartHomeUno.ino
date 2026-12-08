@@ -7,7 +7,8 @@ const byte BUTTON = 2, MIC_DO = 3, ECHO = 4, BUZZER = 5, INDICATOR = 6;
 const byte TRIG = 8, RGB_R = 9, RGB_G = 10, RGB_B = 11, LIGHT = A0;
 
 // Настройки конкретных модулей.
-const bool DARK_READS_LOW = true;
+const bool LIGHT_USE_INTERNAL_PULLUP = true;  // Фоторезистор между A0 и GND.
+const bool DARK_READS_LOW = false;
 const int DARK_ON = 350, DARK_OFF = 450;  // После учёта направления шкалы.
 const bool MIC_ACTIVE_LOW = true;
 const bool RGB_COMMON_ANODE = false;
@@ -47,6 +48,7 @@ unsigned long measureEcho() {
 
 void setup() {
   Serial.begin(9600);
+  pinMode(LIGHT, LIGHT_USE_INTERNAL_PULLUP ? INPUT_PULLUP : INPUT);
   pinMode(BUTTON, INPUT_PULLUP);
   pinMode(MIC_DO, INPUT_PULLUP);
   pinMode(ECHO, INPUT);
