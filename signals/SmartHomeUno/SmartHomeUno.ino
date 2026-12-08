@@ -6,8 +6,8 @@
 const byte BUTTON = 2, MIC_DO = 3, ECHO = 4, BUZZER = 5;
 const byte SOUND_LED = 11, TRIG = 8, RGB_R = 9, RGB_G = 10, RGB_B = 6;
 const byte LIGHT = A0, RGB_BRIGHTNESS = A1;
-const unsigned long DARK_BEEP_MS = 150, DARK_BEEP_INTERVAL_MS = 1200;
 const unsigned long CLAP_GAP_MS = 300, MIC_QUIET_MS = 180;
+const unsigned long MIC_BURST_GAP_MS = 55, MIC_BURST_MAX_MS = 150;
 
 // Настройки конкретных модулей.
 const bool LIGHT_USE_INTERNAL_PULLUP = true;  // Фоторезистор между A0 и GND.
@@ -19,12 +19,16 @@ const bool ACTIVE_BUZZER = false;  // true: активный модуль с л�
 
 hd44780_I2Cexp lcd;
 bool lcdReady;
-volatile bool micEdge = false;
+volatile bool micBurstPending = false;
+volatile unsigned long micBurstAt, micLastEdgeAt;
 bool buzzerOn = false;
-unsigned long buzzerStoppedAt;
+unsigned long buzzerChangedAt;
 
 void onMicEdge() {
-  micEdge = true;
+  unsigned long now = millis();
+  if (!micBurstPending || now - micLastEdgeAt >= MIC_BURST_GAP_MS) micBurstAt = now;
+  micLastEdgeAt = now;
+  micBurstPending = true;
 }
 
 void setBuzzer(bool on, unsigned long now) {
@@ -37,7 +41,7 @@ void setBuzzer(bool on, unsigned long now) {
   } else {
     noTone(BUZZER);
   }
-  if (!on) buzzerStoppedAt = now;
+  buzzerChangedAt = now;
 }
 
 unsigned long measureEcho() {
@@ -68,12 +72,12 @@ void setup() {
   else Serial.println(F("LCD not found: check SDA, SCL, power"));
   attachInterrupt(digitalPinToInterrupt(MIC_DO), onMicEdge,
                   MIC_ACTIVE_LOW ? FALLING : RISING);
-  buzzerStoppedAt = millis();
+  buzzerChangedAt = millis();
 }
 
 void loop() {
-  static bool dark = false, wasDark = false, sound = false, ledLatched = false;
-  static unsigned long clapAt, darkBeepAt, lastReport;
+  static bool dark = false, sound = false, ledLatched = false;
+  static unsigned long clapAt, lastReport;
   static int previous = -1;
   static int previousRgbPercent = -1;
   int light = analogRead(LIGHT);
@@ -84,22 +88,20 @@ void loop() {
   unsigned long echoUs = measureEcho();
   bool nearObject = echoUs > 0 && echoUs < 1166UL;  // Примерно 20 см.
   bool key = digitalRead(BUTTON) == LOW;
-  unsigned long now = millis();
   noInterrupts();
-  bool clap = micEdge;
-  micEdge = false;
+  unsigned long now = millis();
+  bool burstEnded = micBurstPending && now - micLastEdgeAt >= MIC_BURST_GAP_MS;
+  bool clap = burstEnded && micLastEdgeAt - micBurstAt <= MIC_BURST_MAX_MS;
+  if (burstEnded) micBurstPending = false;
   interrupts();
+  setBuzzer(dark || key, now);
   if (sound && now - clapAt >= CLAP_GAP_MS) sound = false;
-  // Переключаем диод только по новому хлопку вне сигнала пищалки.
-  if (clap && !sound && !buzzerOn && !key && now - buzzerStoppedAt >= MIC_QUIET_MS) {
+  // Принимаем короткий хлопок после паузы на переключение пищалки.
+  if (clap && !sound && !key && now - buzzerChangedAt >= MIC_QUIET_MS) {
     sound = true;
     clapAt = now;
     ledLatched = !ledLatched;
   }
-  if (dark && (!wasDark || now - darkBeepAt >= DARK_BEEP_INTERVAL_MS)) darkBeepAt = now;
-  wasDark = dark;
-  setBuzzer(key || (dark && now - darkBeepAt < DARK_BEEP_MS), now);
-
   bool ledOn = key || ledLatched;
   digitalWrite(SOUND_LED, ledOn);
   byte rgbPwm = key ? 255 : analogRead(RGB_BRIGHTNESS) / 4;
