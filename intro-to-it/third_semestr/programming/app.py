@@ -1,4 +1,4 @@
-"""Запуск: .venv/bin/python -m streamlit run app.py"""
+"""Веб-интерфейс. Запуск: mamba run -n main sh run.sh."""
 
 import hashlib
 import os

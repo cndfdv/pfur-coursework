@@ -1,16 +1,17 @@
-torch==2.9.1+cpu; sys_platform == "linux"
-torch==2.9.1; sys_platform == "darwin"
-streamlit==1.51.0
-langchain>=1,<2
+# PyTorch устанавливается в mamba main отдельно. На home используется CUDA.
+streamlit>=1.51,<2
+langchain-core>=1,<2
 langgraph>=1,<2
-sentence-transformers>=3,<6
-transformers>=4.45,<5
+sentence-transformers>=6,<7
+transformers>=5.14,<6
+numpy>=1.26,<3
+pandas>=2,<3
 httpx>=0.28,<1
 python-dotenv>=1,<2
 pypdf>=5,<7
 python-docx>=1,<2
 beautifulsoup4>=4.12,<5
-gdown>=5,<6
+gdown>=6,<7
 ijson>=3,<4
 natasha>=1.6,<2
 graphviz>=0.20,<1
