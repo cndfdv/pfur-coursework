@@ -5,8 +5,16 @@ import json
 import time
 
 import httpx
-
-from src.config import DATASETS, RAW, STORAGE, INDEXES, LIMIT_BYTES, check_space, project_bytes, source_variant
+from src.config import (
+    DATASETS,
+    INDEXES,
+    LIMIT_BYTES,
+    RAW,
+    STORAGE,
+    check_space,
+    project_bytes,
+    source_variant,
+)
 from src.documents import iter_documents
 
 
@@ -63,11 +71,17 @@ def inspect(path, source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["download", "inspect", "index", "status"])
+    parser.add_argument("action", choices=["download", "inspect", "index", "status", "demo"])
     parser.add_argument("--source", choices=["all", *DATASETS], default="all")
     parser.add_argument("--variant", choices=["full", "mixed", "lite"], default="full")
     parser.add_argument("--limit", type=int, help="Только отладочная выборка. Не считается готовым полным корпусом.")
     args = parser.parse_args()
+    if args.action == "demo":
+        from src.config import ROOT
+        from src.retrieval import build_index
+
+        build_index(ROOT / "demo_corpus.json", "habr", "demo")
+        return
     if args.action == "status":
         from src.retrieval import catalog
         print(json.dumps({"project_gb": round(project_bytes()/1e9, 3), "limit_gb": LIMIT_BYTES/1e9, "indexes": catalog()}, ensure_ascii=False, indent=2))

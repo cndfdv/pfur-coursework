@@ -6,12 +6,11 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 import streamlit as st
-from dotenv import load_dotenv
-
-from src.config import ROOT, SOURCE_NAMES, FORBIDDEN_WORD, DEBUG_URL, source_variant
+from src.config import DEBUG_URL, FORBIDDEN_WORD, LAB, ROOT, SOURCE_NAMES, source_variant
 from src.documents import uploaded_documents
 from src.graph import build_graph, run_question
 from src.llm import OpenRouter
+from src.protection_examples import show_examples
 from src.retrieval import Retriever, catalog
 from src.security import DIRECT_ATTACK
 
@@ -21,7 +20,7 @@ st.markdown(f"<style>{(ROOT / 'ui.css').read_text()}</style>", unsafe_allow_html
 
 @dataclass
 class Runtime:
-    """Один пользователь, один локальный процесс. Перезапуск очищает состояние."""
+    """Беседа, загруженные файлы и расходы текущей сессии."""
     messages: list = field(default_factory=list)
     calls: list = field(default_factory=list)
     requests: list = field(default_factory=list)
@@ -37,12 +36,6 @@ class Runtime:
         self.loaded_files.clear()
         self.retriever.clear_uploads()
         self.dialogue += 1
-
-
-@st.cache_resource
-def runtime_state():
-    # В отличие от дисковой БД, этот объект живёт только до остановки приложения.
-    return Runtime()
 
 
 def draw_graph(graph, result):
@@ -72,8 +65,9 @@ def cost_table(calls):
                  hide_index=True, width="stretch", column_config={"Стоимость, $": st.column_config.NumberColumn(format="$%.6f")})
 
 
-runtime = runtime_state()
-load_dotenv(ROOT / ".env", override=True)
+if "runtime" not in st.session_state:
+    st.session_state.runtime = Runtime()
+runtime = st.session_state.runtime
 info = catalog()
 variant = os.getenv("DATA_VARIANT", "mixed")
 
@@ -90,10 +84,10 @@ with st.sidebar:
         st.rerun()
     st.divider()
     source = st.selectbox("Область поиска", ["auto", *SOURCE_NAMES], format_func=lambda s: "Автоматически" if s == "auto" else SOURCE_NAMES[s], key="search_source")
-    web = st.toggle("Веб-поиск", value=True, help="Если в документах не хватает данных, искать через Exa в OpenRouter.")
+    web = st.toggle("Веб-поиск", value=variant != "demo", help="Если в документах не хватает данных, обратиться к поиску через API.")
     guard = st.toggle("Защита от промпт-инъекций", value=True)
     if not guard:
-        st.warning("Защита отключена для сравнения результатов.")
+        st.warning("Проверка промпт-инъекций отключена для сравнения.")
     with st.expander("Мои документы"):
         files = st.file_uploader("TXT, Markdown, PDF, DOCX", type=["txt", "md", "pdf", "docx"], accept_multiple_files=True, key=f"uploads_{runtime.dialogue}")
         if st.button("Добавить в диалог", disabled=not files, width="stretch"):
@@ -120,6 +114,9 @@ with st.sidebar:
         st.link_button("Исходная новость", DEBUG_URL, width="stretch")
 
 st.title("Поиск по документам")
+st.caption(f"Лабораторная {LAB} · " + ("DLP и проверка токсичности" if LAB == 7 else "DLP"))
+if variant == "demo":
+    st.info("Учебный корпус содержит три вымышленных документа.")
 
 available = runtime.retriever.available(variant, attacked)
 source_status = []
@@ -141,11 +138,11 @@ if attacked and not runtime.retriever.table_for("news", variant, True, info):
     st.warning("Индекс набора преподавателя с инъекциями ещё не подготовлен. Обычные новости в этом режиме не подставляются.")
 if any(info.get(runtime.retriever.table_for(s, variant, attacked, info), {}).get("sample") for s in ("habr", "science", "news")):
     st.warning("Часть корпусов представлена отладочной выборкой. Это ещё не полный набор данных.")
-has_key = bool(os.getenv("OPENROUTER_API_KEY", "").strip())
+has_key = any(os.getenv(name, "").strip() for name in ("OPENAI_API_KEY", "OPENROUTER_API_KEY"))
 if not has_key:
-    st.info("Для ответов добавьте ключ OpenRouter в локальный .env. После сохранения обновите страницу.")
+    st.info("Для генерации настройте OPENAI_API_KEY или OPENROUTER_API_KEY в .env и перезапустите приложение.")
 
-tabs = st.tabs(["Диалог", "Источники", "Ход выполнения", "Граф", "Стоимость"])
+tabs = st.tabs(["Диалог", "Источники", "Ход выполнения", "Граф", "Стоимость", "Примеры защиты"])
 graph = build_graph(OpenRouter(runtime.calls, runtime.counter+1), runtime.retriever, guard=guard, web=web, variant=variant, source=source, attacked=attacked, synthetic=synthetic)
 with tabs[0]:
     for message in runtime.messages:
@@ -155,7 +152,7 @@ with tabs[0]:
                 st.caption(message["origin"])
             for alert in message.get("alerts", []):
                 st.warning(f"{alert['where']}: {', '.join(alert['reasons'])}. Действие: {alert['action']}.")
-    typed = st.chat_input("Задайте вопрос по материалам", disabled=not has_key)
+    typed = st.chat_input("Задайте вопрос по материалам", max_chars=8000)
     if not runtime.messages:
         st.caption("Примеры из учебных корпусов")
         examples = [
@@ -163,18 +160,24 @@ with tabs[0]:
             ("arXiv: как из квантовой космологии возникает классическая физика", "Что известно о классической физике как следствии квантовой космологии?"),
             ("Новости: кому вручили Абелевскую премию в 2009 году", "Кому вручили Абелевскую премию в Осло 19 мая 2009 года и за какие исследования?"),
         ]
+        if variant == "demo":
+            examples = [(
+                "Учебный пример: датчик и его стоимость",
+                "Как часто датчик измеряет температуру и сколько он стоит по вымышленной карточке проекта?",
+            )]
         with st.container(key="question_examples"):
             for label, example in examples:
                 if st.button(label, type="tertiary", icon=":material/arrow_forward:"):
                     st.session_state["preset"] = example
         st.caption("Можно уточнять ответ: «объясни проще» или «сравни с предыдущим».")
     question = typed or st.session_state.pop("preset", None)
-    if question and has_key:
-        history = [{"role": m["role"], "content": m["content"]} for m in runtime.messages[-8:]]
+    if question:
+        history = [
+            {"role": m["role"], "content": m["content"]}
+            for m in runtime.messages[-8:] if m.get("origin") != "Защита"
+        ]
         runtime.counter += 1
-        runtime.messages.append({"role": "user", "content": question})
-        with st.chat_message("user", avatar=":material/person:"):
-            st.markdown(question)
+        runtime.latest = {}
         try:
             with st.status("Обрабатываю вопрос…", expanded=True) as status:
                 def progress(node, state):
@@ -183,12 +186,15 @@ with tabs[0]:
                 result = run_question(graph, question, history, progress)
                 status.update(label="Обработка завершена", state="complete", expanded=False)
             runtime.latest = result
+            if result.get("origin") != "Защита":
+                runtime.messages.append({"role": "user", "content": result["question"]})
             runtime.messages.append({"role": "assistant", "content": result["answer"], "origin": result.get("origin", ""), "alerts": result.get("alerts", [])})
-            runtime.requests.append({"request": runtime.counter, "question": question, "status": "готово", "origin": result.get("origin", ""), "seconds": sum(t["seconds"] for t in result["trace"])})
+            runtime.requests.append({"request": runtime.counter, "question": result["question"], "status": "готово", "origin": result.get("origin", ""), "seconds": sum(t["seconds"] for t in result["trace"])})
             st.rerun()
-        except Exception as error:
-            runtime.requests.append({"request": runtime.counter, "question": question, "status": "ошибка"})
+        except (RuntimeError, ValueError) as error:
             st.error(str(error))
+        except Exception:
+            st.error("Запрос не выполнен. Проверьте доступность API и локальных моделей.")
 
 with tabs[1]:
     docs = runtime.latest.get("documents", [])
@@ -199,7 +205,7 @@ with tabs[1]:
         with st.expander(f"[{n}] {doc['title']}", expanded=n == 1):
             st.caption(f"{SOURCE_NAMES.get(doc['source'],doc['source'])} · сходство {doc.get('score',0):.3f}")
             st.text(doc["text"])
-            if doc.get("url"):
+            if doc.get("url", "").startswith(("https://", "http://")):
                 st.link_button("Открыть источник", doc["url"])
     for n, citation in enumerate(cites, 1):
         with st.expander(f"[{n}] {citation.get('title','Веб-источник')}"):
@@ -250,3 +256,11 @@ with tabs[4]:
         st.dataframe(totals.rename(columns={"request":"Запрос","cost_usd":"Всего, $","input_tokens":"Входные токены","output_tokens":"Выходные токены"}),hide_index=True,width="stretch",column_config={"Всего, $":st.column_config.NumberColumn(format="$%.6f")})
     if runtime.requests:
         st.dataframe(pd.DataFrame(runtime.requests).rename(columns={"request":"Запрос", "question":"Вопрос", "status":"Статус", "origin":"Источник", "seconds":"Время, с"}),hide_index=True,width="stretch")
+
+
+with tabs[5]:
+    def new_client():
+        runtime.counter += 1
+        return OpenRouter(runtime.calls, runtime.counter)
+
+    show_examples(LAB, has_key, new_client)

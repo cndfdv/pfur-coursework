@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
+load_dotenv(ROOT.parent / ".env")
 STORAGE = ROOT / "storage"
 RAW = STORAGE / "raw"
 INDEXES = STORAGE / "indexes"
@@ -16,6 +17,8 @@ os.environ.setdefault("HF_HOME", str(MODELS))
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 MODEL = os.getenv("OPENROUTER_MODEL", "google/gemini-2.5-flash-lite")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-6-luna")
+LAB = int(os.getenv("RAG_LAB_STAGE", "7"))
 BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small")
 LIMIT_BYTES = int(float(os.getenv("PROJECT_LIMIT_GB", "10")) * 1_000_000_000)

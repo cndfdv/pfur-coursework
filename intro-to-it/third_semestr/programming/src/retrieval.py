@@ -30,7 +30,7 @@ def encoder():
     torch.set_num_threads(4)
     model_cache = MODELS / ("models--" + EMBEDDING_MODEL.replace("/", "--"))
     cached = model_cache.exists() and any(model_cache.rglob("*.safetensors"))
-    return SentenceTransformer(EMBEDDING_MODEL, device="cpu", cache_folder=str(MODELS),
+    return SentenceTransformer(EMBEDDING_MODEL, device="cuda" if torch.cuda.is_available() else "cpu", cache_folder=str(MODELS),
                                local_files_only=cached, model_kwargs={"use_safetensors": True})
 
 

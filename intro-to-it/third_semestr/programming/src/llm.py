@@ -6,11 +6,12 @@ import time
 from functools import lru_cache
 
 import httpx
-from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.messages import SystemMessage
+from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnableLambda
 
-from .config import MODEL, BASE_URL
+from .config import BASE_URL, MODEL, OPENAI_MODEL
+from .guardrails import redact
 
 
 @lru_cache(maxsize=4)
@@ -24,13 +25,15 @@ def model_prices(model: str) -> dict:
 
 
 class OpenRouter:
-    def __init__(self, calls: list[dict], request_id: int, model=MODEL):
+    def __init__(self, calls: list[dict], request_id: int, model=None):
         self.calls = calls
         self.request_id = request_id
-        self.model = model
+        self.openai = not os.getenv("OPENROUTER_API_KEY", "").strip()
+        self.model = model or (OPENAI_MODEL if self.openai else MODEL)
 
     def ask(self, stage: str, system: str, data, *, structured=False, web=False, max_tokens=1100):
         prompt = ChatPromptTemplate.from_messages([SystemMessage(content=system), ("human", "{data}")])
+        data = redact(data)
         payload_text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
         chain = prompt | RunnableLambda(lambda value: self._send(stage, value, structured, web, max_tokens))
         # Даже в JSON-режиме провайдер иногда добавляет пояснение после объекта.
@@ -53,6 +56,8 @@ class OpenRouter:
         raise ValueError(f"Модель вернула некорректный JSON на этапе «{stage}». Попробуйте повторить запрос.")
 
     def _send(self, stage, value, structured, web, max_tokens):
+        if self.openai:
+            return self._send_openai(stage, value, structured, web, max_tokens)
         key = os.getenv("OPENROUTER_API_KEY", "").strip()
         if not key:
             raise ValueError("Добавьте OPENROUTER_API_KEY в локальный файл .env и перезапустите приложение.")
@@ -85,3 +90,65 @@ class OpenRouter:
         message = result["choices"][0]["message"]
         citations = [a["url_citation"] for a in message.get("annotations", []) if a.get("type") == "url_citation"]
         return {"text": message.get("content") or "", "citations": citations}
+
+    def _send_openai(self, stage, value, structured, web, max_tokens):
+        key = os.getenv("OPENAI_API_KEY", "").strip()
+        if not key:
+            raise ValueError("Добавьте OPENAI_API_KEY или OPENROUTER_API_KEY в .env.")
+        payload = {
+            "model": self.model,
+            "input": [
+                {"role": "system" if m.type == "system" else "user", "content": m.content}
+                for m in value.to_messages()
+            ],
+            "reasoning": {"effort": "medium"},
+            "max_output_tokens": max(4096, max_tokens),
+            "store": False,
+        }
+        if structured:
+            payload["text"] = {"format": {"type": "json_object"}}
+        if web:
+            payload["tools"] = [{"type": "web_search"}]
+            payload["tool_choice"] = "required"
+            payload["max_tool_calls"] = 3
+        started = time.monotonic()
+        response = httpx.post(
+            "https://api.openai.com/v1/responses",
+            headers={"Authorization": f"Bearer {key}"},
+            json=payload,
+            timeout=90,
+        )
+        if response.status_code != 200:
+            explanations = {401: "Проверьте ключ OpenAI.", 429: "API ограничил запросы. Повторите позже."}
+            raise RuntimeError(explanations.get(response.status_code, f"OpenAI: ошибка {response.status_code}."))
+        result = response.json()
+        output = result.get("output", [])
+        usage = result.get("usage") or {}
+        input_tokens = usage.get("input_tokens", 0)
+        output_tokens = usage.get("output_tokens", 0)
+        cached = usage.get("input_tokens_details", {}).get("cached_tokens", 0)
+        searches = sum(item.get("type") == "web_search_call" for item in output)
+        cost = None
+        if usage and self.model == "gpt-6-luna":
+            cost = (
+                (input_tokens - cached) * float(os.getenv("OPENAI_INPUT_PRICE", "0.10"))
+                + cached * float(os.getenv("OPENAI_CACHED_PRICE", "0.01"))
+                + output_tokens * float(os.getenv("OPENAI_OUTPUT_PRICE", "0.50"))
+            ) / 1_000_000 + searches * float(os.getenv("OPENAI_WEB_SEARCH_PRICE", "10")) / 1000
+        self.calls.append({
+            "request": self.request_id, "stage": stage, "model": result.get("model", self.model),
+            "input_tokens": input_tokens, "output_tokens": output_tokens, "cost_usd": cost,
+            "billing": "оценка" if cost is not None else "нет данных",
+            "web": web, "seconds": round(time.monotonic() - started, 2),
+        })
+        blocks = [
+            block for item in output if item.get("type") == "message"
+            for block in item.get("content", []) if block.get("type") == "output_text"
+        ]
+        return {
+            "text": "\n".join(block["text"] for block in blocks),
+            "citations": [
+                annotation for block in blocks for annotation in block.get("annotations", [])
+                if annotation.get("type") == "url_citation"
+            ],
+        }
