@@ -16,8 +16,8 @@ from bs4 import BeautifulSoup
 from langchain_core.documents import Document
 
 csv.field_size_limit(100_000_000)
-TEXT_KEYS = ("text", "textHtml", "content", "body", "article", "full_text", "fulltext", "html", "abstract", "Текст", "текст")
-TITLE_KEYS = ("title", "titleHtml", "name", "heading", "Название", "Заголовок")
+TEXT_KEYS = ("text", "textHtml", "post_html", "content", "body", "article", "full_text", "fulltext", "html", "abstract", "Текст", "текст")
+TITLE_KEYS = ("title", "titleHtml", "post_title", "name", "heading", "Название", "Заголовок")
 URL_KEYS = ("url", "link", "source_url", "id", "URL")
 
 
@@ -43,7 +43,8 @@ def as_document(row: dict, source: str, origin: str, number: int) -> Document | 
     title = plain_text(str(next((row[k] for k in TITLE_KEYS if row.get(k)), f"{origin} · {number}")))
     url = str(next((row[k] for k in URL_KEYS if row.get(k)), ""))
     if not url.startswith(("https://", "http://")):
-        url = f"https://habr.com/ru/articles/{row['id']}/" if source == "habr" and row.get("id") else ""
+        post_id = row.get("post_id") or row.get("id")
+        url = f"https://habr.com/ru/articles/{post_id}/" if source == "habr" and post_id else ""
     uid = hashlib.sha1((url or f"{origin}:{number}").encode()).hexdigest()
     return Document(page_content=body, metadata={"id": uid, "title": title, "url": url, "source": source, "origin": origin})
 

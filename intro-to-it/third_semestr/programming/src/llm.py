@@ -28,7 +28,10 @@ class OpenRouter:
     def __init__(self, calls: list[dict], request_id: int, model=None):
         self.calls = calls
         self.request_id = request_id
-        self.openai = not os.getenv("OPENROUTER_API_KEY", "").strip()
+        provider = os.getenv("LLM_PROVIDER", "auto")
+        self.openai = provider == "openai" or (
+            provider == "auto" and not os.getenv("OPENROUTER_API_KEY", "").strip()
+        )
         self.model = model or (OPENAI_MODEL if self.openai else MODEL)
 
     def ask(self, stage: str, system: str, data, *, structured=False, web=False, max_tokens=1100):
