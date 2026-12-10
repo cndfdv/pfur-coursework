@@ -17,23 +17,23 @@ LangGraph, стоимости API, промпт-инъекциям, DLP и то�
 
 Контрольные вопросы для прежних корпусов приведены в `control_questions.json`.
 
-## Запуск на Mac
+## Где запускать
 
-На Mac уже подготовлены `.venv`, модели и индексы Light. Приложение работает
-локально на [127.0.0.1:8501](http://127.0.0.1:8501). Для повторного запуска:
+На Mac хранятся исходники. Подготовка данных и запуск выполняются на `home`
+в окружении mamba `main`. Индексы Light и набор с инъекциями уже собраны
+на сервере. Чтобы запустить приложение с ними на свободном порту:
 
 ```sh
-cd programming
-DATA_VARIANT=lite OMP_NUM_THREADS=4 sh run.sh
+ssh home
+cd ~/pfur-coursework/intro-to-it/third_semestr/programming
+DATA_VARIANT=lite PORT=8508 PYTHON_BIN="$HOME/miniforge3/envs/main/bin/python" sh run.sh
 ```
 
-Для установки с нуля выберите Python 3.10+ и выполните `sh setup.sh`.
-Путь к интерпретатору можно указать через `PYTHON_BIN`. На macOS скрипт
-устанавливает PyTorch для macOS, на Linux использует CPU-репозиторий PyTorch.
-На Mac установлен `LLM_PROVIDER=openai` в локальном `.env`. Среда `main`
-на Mac использована как источник Python и осталась без изменений.
+С Mac к этому процессу можно подключиться через
+`ssh -N -L 18508:127.0.0.1:8508 home`, затем открыть
+[127.0.0.1:18508](http://127.0.0.1:18508).
 
-[Прогон на Mac по заданиям 2–7](VERIFICATION_MAC.md).
+[Отчёт исторического прогона на Mac по заданиям 2–7](VERIFICATION_MAC.md).
 
 ## Лабораторные 6 и 7 на home
 
