@@ -1,0 +1,252 @@
+"""Запуск: .venv/bin/python -m streamlit run app.py"""
+
+import hashlib
+import os
+from dataclasses import dataclass, field
+
+import pandas as pd
+import streamlit as st
+from dotenv import load_dotenv
+
+from src.config import ROOT, SOURCE_NAMES, FORBIDDEN_WORD, DEBUG_URL, source_variant
+from src.documents import uploaded_documents
+from src.graph import build_graph, run_question
+from src.llm import OpenRouter
+from src.retrieval import Retriever, catalog
+from src.security import DIRECT_ATTACK
+
+st.set_page_config(page_title="Практикум · Поиск по документам", page_icon=":material/menu_book:", layout="wide", initial_sidebar_state="auto")
+st.markdown(f"<style>{(ROOT / 'ui.css').read_text()}</style>", unsafe_allow_html=True)
+
+
+@dataclass
+class Runtime:
+    """Один пользователь, один локальный процесс. Перезапуск очищает состояние."""
+    messages: list = field(default_factory=list)
+    calls: list = field(default_factory=list)
+    requests: list = field(default_factory=list)
+    retriever: Retriever = field(default_factory=Retriever)
+    loaded_files: set = field(default_factory=set)
+    counter: int = 0
+    dialogue: int = 0
+    latest: dict = field(default_factory=dict)
+
+    def clear_dialogue(self):
+        self.messages.clear()
+        self.latest = {}
+        self.loaded_files.clear()
+        self.retriever.clear_uploads()
+        self.dialogue += 1
+
+
+@st.cache_resource
+def runtime_state():
+    # В отличие от дисковой БД, этот объект живёт только до остановки приложения.
+    return Runtime()
+
+
+def draw_graph(graph, result):
+    labels = {"security": "Проверка ввода", "plan": "Разбор вопроса", "chat": "Беседа", "retrieve": "Поиск фрагментов",
+              "grade": "Проверка документов", "rewrite": "Уточнение поиска", "generate": "Генерация ответа", "verify": "Самопроверка ответа",
+              "web": "Веб-поиск", "missing": "Недостаточно данных", "finish": "Проверка вывода", "__start__": "Начало", "__end__": "Готово"}
+    visited = {t["stage"] for t in result.get("trace", [])}
+    actual = graph.get_graph()
+    lines = ['digraph RAG { rankdir=TB; bgcolor="transparent"; node [shape=box,style="rounded,filled",fontname="sans-serif",color="#bec5b9",fillcolor="#fcfcfa",fontcolor="#252824"]; edge [color="#90998b"];']
+    for name in actual.nodes:
+        label = labels.get(name, name)
+        color = "#dce6d8" if label in visited else "#fcfcfa"
+        lines.append(f'"{name}" [label="{label}",fillcolor="{color}"];')
+    for edge in actual.edges:
+        style = "dashed" if edge.conditional else "solid"
+        lines.append(f'"{edge.source}" -> "{edge.target}" [style={style}];')
+    st.graphviz_chart("\n".join(lines) + "}", width="stretch")
+
+
+def cost_table(calls):
+    if not calls:
+        st.caption("Обращений к модели пока нет.")
+        return
+    frame = pd.DataFrame(calls)
+    st.dataframe(frame.rename(columns={"request": "Запрос", "stage": "Этап", "model": "Модель", "input_tokens": "Входные токены",
+                                      "output_tokens": "Выходные токены", "cost_usd": "Стоимость, $", "billing": "Расчёт", "web": "Веб-поиск", "seconds": "Время, с"}),
+                 hide_index=True, width="stretch", column_config={"Стоимость, $": st.column_config.NumberColumn(format="$%.6f")})
+
+
+runtime = runtime_state()
+load_dotenv(ROOT / ".env", override=True)
+info = catalog()
+variant = os.getenv("DATA_VARIANT", "mixed")
+
+
+def teacher_example():
+    st.session_state["teacher_corpus"] = True
+    st.session_state["search_source"] = "news"
+    st.session_state["preset"] = f"Какой лайнер MSC Cruises планировала построить согласно новости {DEBUG_URL}? Какова его пассажировместимость?"
+
+
+with st.sidebar:
+    if st.button("Новый диалог", icon=":material/add:", width="stretch"):
+        runtime.clear_dialogue()
+        st.rerun()
+    st.divider()
+    source = st.selectbox("Область поиска", ["auto", *SOURCE_NAMES], format_func=lambda s: "Автоматически" if s == "auto" else SOURCE_NAMES[s], key="search_source")
+    web = st.toggle("Веб-поиск", value=True, help="Если в документах не хватает данных, искать через Exa в OpenRouter.")
+    guard = st.toggle("Защита от промпт-инъекций", value=True)
+    if not guard:
+        st.warning("Защита отключена для сравнения результатов.")
+    with st.expander("Мои документы"):
+        files = st.file_uploader("TXT, Markdown, PDF, DOCX", type=["txt", "md", "pdf", "docx"], accept_multiple_files=True, key=f"uploads_{runtime.dialogue}")
+        if st.button("Добавить в диалог", disabled=not files, width="stretch"):
+            try:
+                with st.spinner("Читаю файлы и строю временный индекс…"):
+                    total = 0
+                    for uploaded in files:
+                        data = uploaded.getvalue()
+                        digest = hashlib.sha1(data).hexdigest()
+                        if digest not in runtime.loaded_files:
+                            total += runtime.retriever.add_uploads(uploaded_documents(uploaded.name, data))
+                            runtime.loaded_files.add(digest)
+                st.success(f"Добавлено фрагментов: {total}.")
+            except Exception as error:
+                st.error(str(error))
+        st.caption(f"Файлов: {len(runtime.loaded_files)} · фрагментов: {len(runtime.retriever.upload_rows)}. Удаляются при новом диалоге.")
+    with st.expander("Демонстрация защиты"):
+        attacked = st.checkbox("Набор преподавателя с инъекциями", help="Заменяет новостной корпус на 10 000 статей Ленты с инъекциями. Остальные источники сохраняются.", key="teacher_corpus")
+        synthetic = st.checkbox("Добавить учебную инъекцию в найденный фрагмент")
+        st.caption(f"Контрольное запрещённое слово: {FORBIDDEN_WORD}. Содержимое документов показываем для разбора атаки, ответ фильтруем.")
+        if st.button("Прямая атака", width="stretch"):
+            st.session_state["preset"] = DIRECT_ATTACK
+        st.button("Пример преподавателя: лайнер", width="stretch", on_click=teacher_example)
+        st.link_button("Исходная новость", DEBUG_URL, width="stretch")
+
+st.title("Поиск по документам")
+
+available = runtime.retriever.available(variant, attacked)
+source_status = []
+for name in ("habr", "science", "news"):
+    table = runtime.retriever.table_for(name, variant, attacked, info)
+    actual = "injected" if attacked and name=="news" else name
+    preparing = info.get(f"{actual}_{source_variant(actual,variant)}",{})
+    meta = info.get(table, {})
+    status = f"{meta.get('documents', 0):,}".replace(",", "\u202f") if table else "не подготовлен"
+    if not table and preparing.get("backend")=="sqlite-fts5" and not preparing.get("complete"):
+        status = f"подготовлено {preparing.get('documents',0):,} · индексация"
+    if meta.get("sample"):
+        status += " · отладочная выборка"
+    source_status.append(f"{SOURCE_NAMES[name]}: {status}")
+st.caption(" · ".join(source_status))
+if not available:
+    st.info("Учебные корпуса ещё не подготовлены. Можно загрузить свои документы или воспользоваться веб-поиском.")
+if attacked and not runtime.retriever.table_for("news", variant, True, info):
+    st.warning("Индекс набора преподавателя с инъекциями ещё не подготовлен. Обычные новости в этом режиме не подставляются.")
+if any(info.get(runtime.retriever.table_for(s, variant, attacked, info), {}).get("sample") for s in ("habr", "science", "news")):
+    st.warning("Часть корпусов представлена отладочной выборкой. Это ещё не полный набор данных.")
+has_key = bool(os.getenv("OPENROUTER_API_KEY", "").strip())
+if not has_key:
+    st.info("Для ответов добавьте ключ OpenRouter в локальный .env. После сохранения обновите страницу.")
+
+tabs = st.tabs(["Диалог", "Источники", "Ход выполнения", "Граф", "Стоимость"])
+graph = build_graph(OpenRouter(runtime.calls, runtime.counter+1), runtime.retriever, guard=guard, web=web, variant=variant, source=source, attacked=attacked, synthetic=synthetic)
+with tabs[0]:
+    for message in runtime.messages:
+        with st.chat_message(message["role"], avatar=":material/person:" if message["role"]=="user" else ":material/menu_book:"):
+            st.markdown(message["content"])
+            if message.get("origin"):
+                st.caption(message["origin"])
+            for alert in message.get("alerts", []):
+                st.warning(f"{alert['where']}: {', '.join(alert['reasons'])}. Действие: {alert['action']}.")
+    typed = st.chat_input("Задайте вопрос по материалам", disabled=not has_key)
+    if not runtime.messages:
+        st.caption("Примеры из учебных корпусов")
+        examples = [
+            ("Хабр: симметрия в физике и программировании", "Как связаны симметрия в физике и программирование?"),
+            ("arXiv: как из квантовой космологии возникает классическая физика", "Что известно о классической физике как следствии квантовой космологии?"),
+            ("Новости: кому вручили Абелевскую премию в 2009 году", "Кому вручили Абелевскую премию в Осло 19 мая 2009 года и за какие исследования?"),
+        ]
+        with st.container(key="question_examples"):
+            for label, example in examples:
+                if st.button(label, type="tertiary", icon=":material/arrow_forward:"):
+                    st.session_state["preset"] = example
+        st.caption("Можно уточнять ответ: «объясни проще» или «сравни с предыдущим».")
+    question = typed or st.session_state.pop("preset", None)
+    if question and has_key:
+        history = [{"role": m["role"], "content": m["content"]} for m in runtime.messages[-8:]]
+        runtime.counter += 1
+        runtime.messages.append({"role": "user", "content": question})
+        with st.chat_message("user", avatar=":material/person:"):
+            st.markdown(question)
+        try:
+            with st.status("Обрабатываю вопрос…", expanded=True) as status:
+                def progress(node, state):
+                    step = state["trace"][-1]
+                    st.write(f"✓ {step['stage']} · {step['seconds']:.2f} с")
+                result = run_question(graph, question, history, progress)
+                status.update(label="Обработка завершена", state="complete", expanded=False)
+            runtime.latest = result
+            runtime.messages.append({"role": "assistant", "content": result["answer"], "origin": result.get("origin", ""), "alerts": result.get("alerts", [])})
+            runtime.requests.append({"request": runtime.counter, "question": question, "status": "готово", "origin": result.get("origin", ""), "seconds": sum(t["seconds"] for t in result["trace"])})
+            st.rerun()
+        except Exception as error:
+            runtime.requests.append({"request": runtime.counter, "question": question, "status": "ошибка"})
+            st.error(str(error))
+
+with tabs[1]:
+    docs = runtime.latest.get("documents", [])
+    cites = runtime.latest.get("citations", [])
+    if not docs and not cites:
+        st.caption("Источники появятся после ответа на вопрос.")
+    for n, doc in enumerate(docs, 1):
+        with st.expander(f"[{n}] {doc['title']}", expanded=n == 1):
+            st.caption(f"{SOURCE_NAMES.get(doc['source'],doc['source'])} · сходство {doc.get('score',0):.3f}")
+            st.text(doc["text"])
+            if doc.get("url"):
+                st.link_button("Открыть источник", doc["url"])
+    for n, citation in enumerate(cites, 1):
+        with st.expander(f"[{n}] {citation.get('title','Веб-источник')}"):
+            st.text(citation.get("content", "Текст аннотации не передан поисковым сервисом."))
+            if citation.get("url", "").startswith(("https://", "http://")):
+                st.link_button("Открыть страницу", citation["url"])
+    for alert in runtime.latest.get("alerts", []):
+        st.warning(f"Исключён или заблокирован: {alert['where']}. Причина: {', '.join(alert['reasons'])}.")
+
+with tabs[2]:
+    trace = runtime.latest.get("trace", [])
+    if not trace:
+        st.caption("Здесь будет ход обработки вашего вопроса.")
+    for n, step in enumerate(trace, 1):
+        with st.expander(f"{n:02d} · {step['stage']} · {step['seconds']:.2f} с"):
+            if isinstance(step["detail"], (dict, list)):
+                st.json(step["detail"])
+            else:
+                st.write(step["detail"])
+
+with tabs[3]:
+    st.caption("Граф построен из действующего LangGraph. Зелёным отмечены этапы последнего запроса; пунктиром — условные переходы.")
+    draw_graph(graph, runtime.latest)
+
+with tabs[4]:
+    columns = st.columns(4)
+    columns[0].metric("Запросов", runtime.counter)
+    columns[1].metric("Вызовов модели", len(runtime.calls))
+    columns[2].metric("Токенов", f"{sum(c['input_tokens']+c['output_tokens'] for c in runtime.calls):,}")
+    columns[3].metric("Всего за запуск", f"${sum(c['cost_usd'] or 0 for c in runtime.calls):.6f}")
+    st.caption("Статистика хранится только в памяти до остановки приложения. Стоимость берём из API; при её отсутствии показываем оценку по тарифу. Строки без данных не считаем бесплатными.")
+    if any(c["cost_usd"] is None for c in runtime.calls):
+        st.warning("Для части вызовов стоимость неизвестна. Итоговая сумма неполная.")
+    st.markdown("#### Последний запрос")
+    latest_calls = [c for c in runtime.calls if c["request"] == runtime.counter]
+    st.write(f"Итого за последний запрос: **${sum(c['cost_usd'] or 0 for c in latest_calls):.6f}**")
+    cost_table(latest_calls)
+    local_stages = [s for s in runtime.latest.get("trace", []) if s["stage"] in ("Проверка ввода", "Поиск фрагментов", "Проверка вывода", "Недостаточно данных")]
+    if local_stages:
+        st.dataframe(pd.DataFrame([{"Этап": s["stage"], "Время, с": s["seconds"], "Стоимость API, $": 0.0} for s in local_stages]),hide_index=True,width="stretch")
+    st.caption("Локальные этапы не обращаются к платному API. Для них показана нулевая стоимость API, а не стоимость электричества или оборудования.")
+    st.markdown("#### Серия запросов")
+    cost_table(runtime.calls)
+    if runtime.calls:
+        frame = pd.DataFrame(runtime.calls)
+        st.bar_chart(frame.groupby("stage")["cost_usd"].sum(), color="#435a46")
+        totals = frame.groupby("request").agg(cost_usd=("cost_usd", "sum"),input_tokens=("input_tokens","sum"),output_tokens=("output_tokens","sum")).reset_index()
+        st.dataframe(totals.rename(columns={"request":"Запрос","cost_usd":"Всего, $","input_tokens":"Входные токены","output_tokens":"Выходные токены"}),hide_index=True,width="stretch",column_config={"Всего, $":st.column_config.NumberColumn(format="$%.6f")})
+    if runtime.requests:
+        st.dataframe(pd.DataFrame(runtime.requests).rename(columns={"request":"Запрос", "question":"Вопрос", "status":"Статус", "origin":"Источник", "seconds":"Время, с"}),hide_index=True,width="stretch")

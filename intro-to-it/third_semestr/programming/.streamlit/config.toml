@@ -1,0 +1,27 @@
+[theme]
+base = "light"
+primaryColor = "#435a46"
+backgroundColor = "#fcfcfa"
+secondaryBackgroundColor = "#f1f2ed"
+textColor = "#252824"
+font = "Golos Text, sans-serif"
+headingFontSizes = ["1.65rem", "1.2rem", "1rem", "1rem", "1rem", "1rem"]
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+
+[[theme.fontFaces]]
+family = "Golos Text"
+url = "app/static/GolosText.ttf"
+weight = "100 900"
+style = "normal"
+
+[theme.sidebar]
+headingFontSizes = ["1.4rem", "1.15rem", "1rem", "1rem", "1rem", "1rem"]
+
+[server]
+enableStaticServing = true
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
