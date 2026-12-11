@@ -1,9 +1,9 @@
 [theme]
 base = "light"
-primaryColor = "#435a46"
-backgroundColor = "#fcfcfa"
-secondaryBackgroundColor = "#f1f2ed"
-textColor = "#252824"
+primaryColor = "#286047"
+backgroundColor = "#f7f6f0"
+secondaryBackgroundColor = "#eeefe6"
+textColor = "#202b23"
 font = "Golos Text, sans-serif"
 headingFontSizes = ["1.65rem", "1.2rem", "1rem", "1rem", "1rem", "1rem"]
 headingFontWeights = [600, 600, 600, 600, 600, 600]
