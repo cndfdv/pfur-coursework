@@ -14,6 +14,11 @@ jupyter lab
 `WA_Fn-UseC_-Telco-Customer-Churn.csv`, в работах 4 и 5 — `adult.data`.
 В работе 6 используется `haberman.data` рядом с ноутбуком.
 В работе 7 — `wine.data` (Wine из UCI, не Wine Quality).
+В работе 8 — [Amazon Electronics 5-core (UCSD, 2014)](https://mcauleylab.ucsd.edu/public_datasets/data/amazon/links_local.html).
+При первом запуске ноутбук скачивает архив (около 473 МБ) и сохраняет рядом
+`ratings_electronics_2pct.csv`. В нём все оценки примерно 2% пользователей,
+отобранных фиксированным хешем. При наличии CSV повторная загрузка не нужна.
+Архив `reviews_Electronics_5.json.gz` также можно заранее положить рядом с ноутбуком.
 Telco взят из [репозитория IBM](https://github.com/IBM/telco-customer-churn-on-icp4d/tree/master/data),
 Adult — из [UCI](https://archive.ics.uci.edu/dataset/2/adult).
 Haberman — [UCI, S. Haberman (1976)](https://archive.ics.uci.edu/dataset/43/haberman+s+survival),
@@ -35,7 +40,7 @@ mamba env update -n hadoop -f environment.yml
 mamba run -n hadoop jupyter nbconvert --to notebook --execute --inplace main.ipynb --ExecutePreprocessor.timeout=600
 ```
 
-По умолчанию скрипт экспортирует ноутбуки всех лабораторных 1–7 в PDF рядом с ними. Для экспорта нужен установленный Google Chrome:
+По умолчанию скрипт экспортирует ноутбуки всех лабораторных 1–8 в PDF рядом с ними. Для экспорта нужен установленный Google Chrome:
 
 ```bash
 mamba run -n hadoop python scripts/export_notebooks.py
@@ -51,6 +56,12 @@ mamba run -n hadoop python scripts/export_notebooks.py lab_6/main.ipynb
 
 ```bash
 mamba run -n hadoop python scripts/export_notebooks.py lab_7/main.ipynb
+```
+
+Экспорт восьмой работы:
+
+```bash
+mamba run -n hadoop python scripts/export_notebooks.py lab_8/main.ipynb
 ```
 
 Экспорт использует сохранённые результаты: все кодовые ячейки должны быть выполнены

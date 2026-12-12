@@ -193,7 +193,7 @@ def main() -> None:
     arguments = parser.parse_args()
     if not arguments.chrome.is_file():
         parser.error("Chrome не найден: укажите путь через --chrome")
-    paths = arguments.notebooks or [root / f"lab_{i}/main.ipynb" for i in range(1, 8)]
+    paths = arguments.notebooks or [root / f"lab_{i}/main.ipynb" for i in range(1, 9)]
     for path in paths:
         print(export_notebook(path.resolve(), arguments.chrome), flush=True)
 

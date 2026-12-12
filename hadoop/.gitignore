@@ -5,3 +5,5 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 lab_1/2026AI_1/student+performance/
+/lab_8/ratings_electronics_2pct.csv
+/lab_8/reviews_Electronics_5.json.gz
