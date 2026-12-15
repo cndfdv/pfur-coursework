@@ -15,8 +15,8 @@ import yaml
 from playwright.sync_api import expect, sync_playwright
 from spectrum_figures import alias_figure, filter_figure, harmonic_figure, receiver_spectrum
 
-HERE = Path(__file__).resolve().parent
-KIT = HERE.parent / "Итоговая_работа_обработка_сигналов"
+PROJECT = Path(__file__).resolve().parents[1]
+KIT = PROJECT.parent / "Итоговая_работа_обработка_сигналов"
 PREFIX = "00001110"
 PAYLOAD = "11010011"
 FRAME = PREFIX + PAYLOAD
@@ -310,7 +310,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kit", type=Path, default=KIT)
     parser.add_argument("--assets", type=Path, required=True)
-    parser.add_argument("--exchange", type=Path, default=HERE / "обмен")
+    parser.add_argument("--exchange", type=Path, default=PROJECT / "обмен")
     parser.add_argument("--variant", type=int, choices=range(1, 9), default=DEFAULT_VARIANT)
     args = parser.parse_args()
     args.assets.mkdir(parents=True, exist_ok=True)
