@@ -172,31 +172,68 @@ def scheme(c, top):
     for i, label in enumerate(source_labels):
         y = top - 26 * i
         end = box(c, label, LEFT, y, 100, 21)
-        arrow(c, end, y - 10.5, LEFT + 128, top - 36.5)
+        arrow(c, end, y - 10.5, LEFT + 128, top - 36.5 + (1 - i) * 6)
     center = top - 36.5
     end = box(c, "Add", LEFT + 128, center + 10.5, 58, 21)
     arrow(c, end, center, LEFT + 203, center)
     end = box(c, "Throttle", LEFT + 203, center + 10.5, 72, 21)
     arrow(c, end, center, LEFT + 295, center)
     end = box(c, "ФНЧ", LEFT + 295, center + 10.5, 55, 21)
-    arrow(c, end, center, LEFT + 380, center)
+    arrow(c, end, center, LEFT + 380, center - 4.5)
     box(c, "Time Sink / Frequency Sink", LEFT + 380, center + 10.5, 131, 21)
     y = center + 23
     c.setStrokeColor(ACCENT)
     c.line(LEFT + 283, center, LEFT + 283, y)
     c.line(LEFT + 283, y, LEFT + 368, y)
-    arrow(c, LEFT + 368, y, LEFT + 380, center + 4)
+    arrow(c, LEFT + 368, y, LEFT + 380, center + 4.5)
     return top - 80
 
 
-def page_one(c, assets, participants):
+def page_one(c, assets, participants, group, roles):
     y = header(c, 1, "ПРАКТИЧЕСКАЯ РАБОТА", "Последний сигнал")
-    y = paragraph(c, "<b>Участники и роли</b>  " + escape(participants), y)
+    c.setFillColor(TINT)
+    c.roundRect(LEFT, y - 59, BODY, 62, 7, fill=1, stroke=0)
+    y = (
+        paragraph(
+            c,
+            escape(participants),
+            y - 7,
+            left=LEFT + 13,
+            width=BODY - 26,
+            size=13,
+            leading=15,
+            font="Bold",
+        )
+        + 4
+    )
+    y = (
+        paragraph(
+            c,
+            f"<b>Группа</b> {escape(group)}",
+            y,
+            left=LEFT + 13,
+            width=BODY - 26,
+            size=9.5,
+            leading=11,
+        )
+        + 4
+    )
+    y = (
+        paragraph(
+            c,
+            f"<b>Демонстрация.</b> {escape(roles)}",
+            y,
+            left=LEFT + 13,
+            width=BODY - 26,
+            size=9.5,
+            leading=11,
+        )
+        - 6
+    )
     y = paragraph(
         c,
         "Эксперименты A–C выполнены в «Автономной лаборатории» в Chrome без сети. "
-        "Снимки спектров сделаны в самой лаборатории. Уровни, временные отметки и биты "
-        "вычислены по её отсчётам.",
+        "Графики построены по её отсчётам и значениям FFT. Два исходных снимка спектров приложены.",
         y,
     )
     y = heading(c, "A1. Форма сигнала и состав гармоник", y - 5)
@@ -214,12 +251,10 @@ def page_one(c, assets, participants):
         "До и после ФНЧ осциллограф показывает форму сигнала, а спектральный индикатор показывает его частоты.",
         y,
     )
-    y = picture(c, assets / "a-square.png", y - 5, 137)
-    y = note(c, "Рис. 1. Прямоугольник. Выделяются линии 1, 3, 5, 7 кГц и выше.", y)
-    y = picture(c, assets / "a-triangle.png", y - 4, 137)
+    y = picture(c, assets / "a-harmonics.png", y - 5, 270)
     y = note(
         c,
-        "Рис. 2. Треугольник. Высшие гармоники заметно слабее. Трассы совпадают при обходе ФНЧ.",
+        "Рис. 1. Сравнение на одной шкале. У треугольника высшие гармоники слабее, чем у прямоугольника.",
         y,
     )
     y = paragraph(
@@ -259,11 +294,10 @@ def page_two(c, assets, data):
         "При 6,5 кГц изменение уровня помехи составляет около 0 дБ.",
         y,
     )
-    y = picture(c, assets / "a-filter-time.png", y, 112)
-    y = picture(c, assets / "a-filter-spec.png", y + 1, 112)
+    y = picture(c, assets / "a-filter.png", y, 161)
     y = note(
         c,
-        "Рис. 3. Срез 2 кГц. Синий — вход, красный — выход. Линия 1 кГц сохранена, 5 кГц подавлена.",
+        "Рис. 2. Срез 2 кГц. Линия 1 кГц сохранена, 5 кГц подавлена. На выходе форма близка к косинусу.",
         y,
     )
     y = heading(c, "A3. Помеха 31 кГц", y - 3)
@@ -274,6 +308,12 @@ def page_two(c, assets, data):
         f"(|31 − 32| = 1 кГц). При одинаковой фазе амплитуды складываются до 1,7. "
         f"В лаборатории линия 1 кГц имеет {number(data['alias'][0])} дБ до ФНЧ и "
         f"{number(data['alias'][1])} дБ после. Цифровой ФНЧ разделить их не может.",
+        y,
+    )
+    y = picture(c, assets / "a-alias.png", y, 125)
+    y = note(
+        c,
+        "Рис. 3. При переносе помехи с 5 на 31 кГц её вклад складывается с полезным тоном на 1 кГц.",
         y,
     )
     y = paragraph(
@@ -309,10 +349,13 @@ def page_three(c, assets, data):
         "В приложенной модели GRC чистый NRZ подключён к третьему входу осциллографа.",
         y,
     )
-    y = picture(c, assets / "b-frame.png", y, 267)
+    y = picture(c, assets / "b-frame.png", y, 257)
+    rise, fall = data["edges"]
     y = note(
         c,
-        "Рис. 4. Сверху полный кадр. Снизу переход к маркеру при двух срезах на одном шумовом сигнале.",
+        f"Рис. 4. На выходе при срезе 250 Гц маркер пересекает уровень 0,5 на {number(rise, 3)} и "
+        f"{number(fall, 3)} мс. Разность за три бита даёт {number((fall - rise) / 3, 2)} мс на бит. "
+        "Снизу показан входной фронт маркера и отклик при двух срезах.",
         y,
     )
     timing = data["timing"]
@@ -345,6 +388,21 @@ def page_four(c, assets, answers, variant):
     primary = answers[name]
     alternate = primary["alternate"]
     y = header(c, 4, "ЭКСПЕРИМЕНТ C", f"Приём {name}")
+    c.setFillColor(TINT)
+    c.roundRect(LEFT, y - 25, BODY, 29, 6, fill=1, stroke=0)
+    y = (
+        paragraph(
+            c,
+            f"<b>Сообщение {primary['bits']} · {hexadecimal(primary['bits'])}</b>"
+            f" &nbsp;&nbsp; Порог {number(primary['threshold'], 3)} при срезе 250 Гц",
+            y - 5,
+            left=LEFT + 10,
+            width=BODY - 20,
+            size=11.2,
+            leading=14,
+        )
+        - 7
+    )
     y = paragraph(
         c,
         f"Выраженная линия около {number(primary['frequency'], 1)} Гц во входном спектре "
@@ -364,12 +422,12 @@ def page_four(c, assets, answers, variant):
             ]
         )
     y = table(c, rows, [65, 139, 113, 70, BODY - 387], y)
-    y = picture(c, assets / "c-frame.png", y - 3, 144)
-    y = picture(c, assets / "c-spectrum.png", y + 2, 130)
+    y = picture(c, assets / "c-frame.png", y - 3, 153)
+    y = picture(c, assets / "c-spectrum.png", y + 2, 122)
     y = note(
         c,
-        "Рис. 5. Один период по началу кадра. Зелёный пунктир задаёт порог. "
-        "На спектре синий — вход, красный — выход ФНЧ 250 Гц.",
+        "Рис. 5. Кадр выровнен по началу. Точки показывают уровни битов, пунктир задаёт порог. "
+        "Спектр сравнивает вход и оба среза ФНЧ.",
         y,
     )
     start_ms = primary["start"] / 8
@@ -395,7 +453,6 @@ def page_four(c, assets, answers, variant):
     y = paragraph(
         c,
         f"Уровни полезных битов {levels}.<br/>"
-        f"<b>Ответ {primary['bits']} = {hexadecimal(primary['bits'])}.</b> "
         "Срез 250 Гц сохраняет более резкие переходы. В окне 640 мс показан повтор "
         "одной записи. BER = число ошибок / 8 после сверки с источником. Эталон не предоставлен.",
         y,
@@ -425,7 +482,11 @@ if __name__ == "__main__":
     )
     parser.add_argument("--fonts", type=Path, default=Path("/System/Library/Fonts/Supplemental"))
     parser.add_argument("--variant", type=int, choices=range(1, 9), default=DEFAULT_VARIANT)
-    parser.add_argument("--participants", default="____________________________________________")
+    parser.add_argument("--participants", default="Князев Арсений · Гречаников Никита")
+    parser.add_argument("--group", default="ЗФИбд-01-24")
+    parser.add_argument(
+        "--roles", default="Арсений — эксперименты A и B. Никита — приёмник и разбор C."
+    )
     args = parser.parse_args()
     data = json.loads((args.assets / "measurements.json").read_text())
     register_fonts(args.fonts)
@@ -433,7 +494,7 @@ if __name__ == "__main__":
     rl_config.useA85 = False
     pdf = canvas.Canvas(str(args.output), pagesize=A4, invariant=True, pageCompression=True)
     pdf.setTitle("Последний сигнал")
-    page_one(pdf, args.assets, args.participants)
+    page_one(pdf, args.assets, args.participants, args.group, args.roles)
     page_two(pdf, args.assets, data["a"])
     page_three(pdf, args.assets, data["b"])
     page_four(pdf, args.assets, data["c"], args.variant)

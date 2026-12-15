@@ -13,6 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import yaml
 from playwright.sync_api import expect, sync_playwright
+from spectrum_figures import alias_figure, filter_figure, harmonic_figure, receiver_spectrum
 
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parent / "Итоговая_работа_обработка_сигналов"
@@ -87,19 +88,21 @@ def spectrum_levels(result, *frequencies):
 
 
 def experiment_a(page, assets):
+    clean = {}
     for shape in ["cos", "square", "triangle"]:
-        run_lab(page, shape=shape, amp=0, noise=0, filter=False)
+        clean[shape] = run_lab(page, shape=shape, amp=0, noise=0, filter=False)
         if shape != "cos":
-            capture(page, assets / f"a-{shape}.png", "#spec")
+            capture(page, assets / f"a-{shape}.png", "section:has(> canvas#spec)")
+    harmonic_figure(clean, assets / "a-harmonics.png")
     rows = []
     for cutoff in [500, 2000, 6500]:
         result = run_lab(page, shape="cos", amp=0.7, noise=0.15, filter=True, cutoff=cutoff)
         rows.append([cutoff, *spectrum_levels(result, 1000, 5000)])
         if cutoff == 2000:
-            capture(page, assets / "a-filter-time.png", "#time")
-            capture(page, assets / "a-filter-spec.png", "#spec")
+            filter_figure(result, assets / "a-filter.png")
     alias = run_lab(page, cutoff=2000, f1=31000)
     restored = run_lab(page, f1=5000)
+    alias_figure(restored, alias, assets / "a-alias.png")
     assert rows[1][1][0] - rows[1][1][1] <= 3
     assert rows[1][2][0] - rows[1][2][1] >= 20
     assert round(alias["before"][64], 1) == 4.6
@@ -108,31 +111,48 @@ def experiment_a(page, assets):
 
 
 def save_plot(fig, path):
-    fig.savefig(path, dpi=175, bbox_inches="tight", pad_inches=0.07)
+    fig.savefig(path, dpi=220, bbox_inches="tight", pad_inches=0.07)
     plt.close(fig)
 
 
-def time_plot_b(runs, figure):
+def visible_bit_interval(run):
+    high = np.asarray(run["out"]) >= 0.5
+    transitions = (np.flatnonzero(high[1:] != high[:-1]) + 1) / 8
+    target_edges = np.array([80, 140]) + run["delay"] / 8
+    rise, fall = [
+        float(transitions[np.abs(transitions - target).argmin()]) for target in target_edges
+    ]
+    assert abs((fall - rise) / 3 - 20) < 0.5
+    return rise, fall
+
+
+def time_plot_b(runs, edges, figure):
     time = np.arange(2560) / 8
     clean = np.repeat([int(bit) for bit in FRAME], 160)
     fig, (full, detail) = plt.subplots(2, 1, figsize=(7.1, 3.65), layout="constrained")
-    full.plot(time, runs[250]["raw"], color=BLUE, alpha=0.42, lw=0.65, label="До фильтра")
-    full.step(time, clean, where="post", color=GREEN, lw=1.1, label="Исходный NRZ")
-    full.plot(time, runs[250]["out"], color=RED, lw=1.3, label="Срез 250 Гц")
+    full.plot(time, runs[250]["raw"], color=BLUE, alpha=0.28, lw=0.6, label="До фильтра")
+    full.step(time, clean, where="post", color=GREEN, lw=1.15, label="Исходный NRZ")
+    full.plot(time, runs[250]["out"], color=RED, lw=1.55, label="Срез 250 Гц")
     for start, label, end in [(0, "Пауза", 80), (80, "Маркер", 160), (160, "Полезные биты", 320)]:
         full.axvspan(start, end, color=BLUE, alpha=0.045 if start != 80 else 0.1)
         full.text((start + end) / 2, 1.76, label, ha="center", color="#17243a")
-    full.set(xlim=(0, 320), ylim=(-0.95, 2.15), ylabel="Амплитуда")
-    full.legend(loc="lower right", ncol=3, fontsize=8)
-    detail.plot(time, runs[250]["out"], color=RED, label="250 Гц")
-    detail.plot(time, runs[80]["out"], color=BLUE, label="80 Гц")
+    full.annotate(
+        "", (edges[0], 1.36), (edges[1], 1.36), arrowprops={"arrowstyle": "<->", "color": RED}
+    )
+    full.text(np.mean(edges), 1.41, "3 бита ≈ 60 мс", color=RED, ha="center", fontsize=8)
+    full.scatter(edges, [0.5, 0.5], color=RED, s=12, zorder=5)
+    full.set(xlim=(0, 320), ylim=(-0.95, 2.15), ylabel="Амплитуда", xticks=np.arange(0, 321, 40))
+    full.legend(loc="lower right", ncol=3, fontsize=8, framealpha=0.95)
+    detail.plot(time, runs[250]["out"], color=RED, lw=1.6, label="250 Гц")
+    detail.plot(time, runs[80]["out"], color=BLUE, lw=1.3, ls="--", label="80 Гц")
     detail.axvline(80, color=GREEN, ls="--", lw=1, label="Входной фронт")
     for y in (0.1, 0.9):
         detail.axhline(y, color="#8894a0", ls=":", lw=0.75)
     detail.set(xlim=(76, 97), ylim=(-0.18, 1.28), ylabel="Амплитуда", xlabel="Время, мс")
     detail.legend(loc="lower right", ncol=3, fontsize=8)
     for axis in (full, detail):
-        axis.grid(alpha=0.2)
+        axis.spines[["right", "top"]].set_visible(False)
+        axis.grid(alpha=0.18)
     save_plot(fig, figure)
 
 
@@ -163,7 +183,8 @@ def validate_export(folder):
 def experiment_b(page, assets, exchange):
     page.locator("#mode").select_option("tx")
     runs = {fc: run_lab(page, bits=PAYLOAD, cutoff=fc) for fc in (250, 80)}
-    time_plot_b(runs, assets / "b-frame.png")
+    edges = visible_bit_interval(runs[250])
+    time_plot_b(runs, edges, assets / "b-frame.png")
     timing = {fc: rise_time(page, fc) for fc in runs}
     assert timing[80]["rise"] > timing[250]["rise"]
     assert runs[80]["delay"] == runs[250]["delay"] == 53
@@ -181,24 +202,28 @@ def experiment_b(page, assets, exchange):
     loopback = decode(np.array(run_lab(page, cutoff=250)["out"]))
     errors = sum(received != sent for received, sent in zip(loopback["bits"], PAYLOAD))
     assert errors == 0
-    return {"timing": timing, "shift": SEED % 2560, "errors": errors}
+    return {"timing": timing, "edges": edges, "shift": SEED % 2560, "errors": errors}
 
 
 def time_plot_c(run, decoded, figure):
     raw, filtered = np.asarray(run["raw"]), np.asarray(run["out"])
     start = decoded["start"]
     time = np.arange(len(raw)) / 8
-    fig, axis = plt.subplots(figsize=(7.1, 2.0), layout="constrained")
+    fig, axis = plt.subplots(figsize=(7.1, 2.1), layout="constrained")
+    axis.axvspan(80, 160, color=BLUE, alpha=0.075)
+    axis.axvspan(160, 320, color=GREEN, alpha=0.055)
+    for midpoint, name in [(40, "Синхропауза"), (120, "Маркер"), (240, "Полезные биты")]:
+        axis.text(midpoint, 2.35, name, ha="center", color="#17243a", fontsize=9, weight="bold")
     axis.plot(
         time,
         np.roll(raw, run["delay"] - start),
         color=BLUE,
-        alpha=0.45,
-        lw=0.65,
+        alpha=0.28,
+        lw=0.6,
         label="До ФНЧ (сдвиг на задержку)",
     )
-    axis.plot(time, np.roll(filtered, -start), color=RED, lw=1.25, label="После ФНЧ 250 Гц")
-    axis.axhline(decoded["threshold"], ls="--", color=GREEN, lw=0.85)
+    axis.plot(time, np.roll(filtered, -start), color=RED, lw=1.45, label="После ФНЧ 250 Гц")
+    axis.axhline(decoded["threshold"], ls="--", color=GREEN, lw=1.05)
     axis.scatter(
         np.arange(16) * 20 + 10,
         decoded["levels"],
@@ -210,7 +235,7 @@ def time_plot_c(run, decoded, figure):
     for i, bit in enumerate(PREFIX + decoded["bits"]):
         axis.text(
             i * 20 + 10,
-            2.15,
+            1.89,
             bit,
             ha="center",
             va="center",
@@ -219,9 +244,10 @@ def time_plot_c(run, decoded, figure):
         )
         axis.axvline(i * 20, color="#d5dde6", lw=0.65, zorder=0)
     axis.set(
-        xlim=(0, 320), ylim=(-1.12, 2.45), xlabel="Время от начала кадра, мс", ylabel="Амплитуда"
+        xlim=(0, 320), ylim=(-1.12, 2.65), xlabel="Время от начала кадра, мс", ylabel="Амплитуда"
     )
     axis.legend(loc="lower right", ncol=3, fontsize=7.5)
+    axis.spines[["right", "top"]].set_visible(False)
     save_plot(fig, figure)
 
 
@@ -250,8 +276,7 @@ def experiment_c(page, kit, assets, variant):
                 settings["spectrum"] = spectrum_levels(result, frequency)[0]
             primary.update(frequency=frequency, alternate=second, delay=run["delay"])
             assert run["delay"] == alternate["delay"] == 53
-            run_lab(page, cutoff=250)
-            capture(page, assets / "c-spectrum.png", "#spec")
+            receiver_spectrum(run, alternate, frequency, assets / "c-spectrum.png")
             time_plot_c(run, primary, assets / "c-frame.png")
         answers[source.stem] = primary
     assert len(answers) == 8
