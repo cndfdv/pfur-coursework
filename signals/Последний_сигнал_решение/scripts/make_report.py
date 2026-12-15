@@ -478,7 +478,9 @@ def page_four(c, assets, answers, variant):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, required=True)
-    parser.add_argument("--output", type=Path, default=PROJECT / "Отчёт_Последний_сигнал.pdf")
+    parser.add_argument(
+        "--output", type=Path, default=PROJECT.parent / "Отчёт_Последний_сигнал.pdf"
+    )
     parser.add_argument("--fonts", type=Path, default=Path("/System/Library/Fonts/Supplemental"))
     parser.add_argument("--variant", type=int, choices=range(1, 9), default=DEFAULT_VARIANT)
     parser.add_argument("--participants", default="Князев Арсений · Гречаников Никита")
