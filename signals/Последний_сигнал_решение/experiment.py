@@ -20,6 +20,7 @@ PREFIX = "00001110"
 PAYLOAD = "11010011"
 FRAME = PREFIX + PAYLOAD
 SEED = 60307
+DEFAULT_VARIANT = 8
 BLUE, RED, GREEN = "#245ba6", "#bd4d35", "#007b72"
 
 
@@ -285,7 +286,7 @@ if __name__ == "__main__":
     parser.add_argument("--kit", type=Path, default=KIT)
     parser.add_argument("--assets", type=Path, required=True)
     parser.add_argument("--exchange", type=Path, default=HERE / "обмен")
-    parser.add_argument("--variant", type=int, choices=range(1, 9), default=7)
+    parser.add_argument("--variant", type=int, choices=range(1, 9), default=DEFAULT_VARIANT)
     args = parser.parse_args()
     args.assets.mkdir(parents=True, exist_ok=True)
     args.exchange.mkdir(parents=True, exist_ok=True)

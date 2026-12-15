@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from experiment import FRAME, HERE, PAYLOAD
+from experiment import DEFAULT_VARIANT, FRAME, HERE, PAYLOAD
 from reportlab import rl_config
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
@@ -374,13 +374,21 @@ def page_four(c, assets, answers, variant):
     )
     start_ms = primary["start"] / 8
     compensation = ((primary["start"] - primary["delay"]) % 2560) / 8
+    fixed_threshold_errors = sum(
+        (level > 0.5) != (bit == "1") for level, bit in zip(primary["levels"][8:], primary["bits"])
+    )
+    threshold_note = (
+        f" При пороге 0,5 изменились бы {fixed_threshold_errors} из 8 решений."
+        if fixed_threshold_errors
+        else ""
+    )
     y = paragraph(
         c,
         f"Шаг сетки 20 мс. Её фазу оценили по минимуму разброса внутри битов. "
         f"Синхропауза около 80 мс начинается на {number(start_ms, 3)} мс в выходе ФНЧ "
         f"({number(compensation, 3)} мс с компенсацией задержки). Следом идёт маркер 1110. "
         "Уровни оценили по средней половине каждого бита, порог взяли посередине "
-        "между средними уровнями 0 и 1 в префиксе. Здесь порог 0,5 принял бы нули за единицы.",
+        "между средними уровнями 0 и 1 в префиксе." + threshold_note,
         y,
     )
     levels = " · ".join(number(value, 3) for value in primary["levels"][8:])
@@ -416,7 +424,7 @@ if __name__ == "__main__":
         "--output", type=Path, default=HERE / "output" / "pdf" / "Отчёт_Последний_сигнал.pdf"
     )
     parser.add_argument("--fonts", type=Path, default=Path("/System/Library/Fonts/Supplemental"))
-    parser.add_argument("--variant", type=int, choices=range(1, 9), default=7)
+    parser.add_argument("--variant", type=int, choices=range(1, 9), default=DEFAULT_VARIANT)
     parser.add_argument("--participants", default="____________________________________________")
     args = parser.parse_args()
     data = json.loads((args.assets / "measurements.json").read_text())
