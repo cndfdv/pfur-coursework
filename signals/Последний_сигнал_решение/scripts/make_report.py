@@ -189,7 +189,7 @@ def scheme(c, top):
     return top - 80
 
 
-def page_one(c, assets, participants, group, roles):
+def page_one(c, assets, participants, group, variant):
     y = header(c, 1, "ПРАКТИЧЕСКАЯ РАБОТА", "Последний сигнал")
     c.setFillColor(TINT)
     c.roundRect(LEFT, y - 59, BODY, 62, 7, fill=1, stroke=0)
@@ -221,7 +221,7 @@ def page_one(c, assets, participants, group, roles):
     y = (
         paragraph(
             c,
-            f"<b>Демонстрация.</b> {escape(roles)}",
+            f"<b>Вариант</b> RX_{variant:02}",
             y,
             left=LEFT + 13,
             width=BODY - 26,
@@ -453,8 +453,9 @@ def page_four(c, assets, answers, variant):
     y = paragraph(
         c,
         f"Уровни полезных битов {levels}.<br/>"
-        "Срез 250 Гц сохраняет более резкие переходы. В окне 640 мс показан повтор "
-        "одной записи. BER = число ошибок / 8 после сверки с источником. Эталон не предоставлен.",
+        "Срез 250 Гц сохраняет более резкие переходы. В исходном окне 640 мс виден один полный "
+        "кадр и части соседних повторов той же записи. BER = число ошибок / 8 после сверки "
+        "с источником. Эталон не предоставлен.",
         y,
     )
     y = paragraph(
@@ -482,9 +483,6 @@ if __name__ == "__main__":
     parser.add_argument("--variant", type=int, choices=range(1, 9), default=DEFAULT_VARIANT)
     parser.add_argument("--participants", default="Князев Арсений · Гречаников Никита")
     parser.add_argument("--group", default="ЗФИбд-01-24")
-    parser.add_argument(
-        "--roles", default="Арсений — эксперименты A и B. Никита — приёмник и разбор C."
-    )
     args = parser.parse_args()
     data = json.loads((args.assets / "measurements.json").read_text())
     register_fonts(args.fonts)
@@ -492,7 +490,7 @@ if __name__ == "__main__":
     rl_config.useA85 = False
     pdf = canvas.Canvas(str(args.output), pagesize=A4, invariant=True, pageCompression=True)
     pdf.setTitle("Последний сигнал")
-    page_one(pdf, args.assets, args.participants, args.group, args.roles)
+    page_one(pdf, args.assets, args.participants, args.group, args.variant)
     page_two(pdf, args.assets, data["a"])
     page_three(pdf, args.assets, data["b"])
     page_four(pdf, args.assets, data["c"], args.variant)
