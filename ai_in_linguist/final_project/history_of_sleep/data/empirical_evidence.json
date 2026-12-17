@@ -1,0 +1,312 @@
+{
+  "scope": "P1.6 Историческая трансформация сна",
+  "categories_ru": {
+    "modern_comparative": "Современные сообщества: сравнение режимов сна при разных условиях освещения и в разные сезоны. Это не прямые сведения о прошлом.",
+    "mechanistic": "Эксперименты с освещением: физиологическая пластичность сна и циркадной фазы. Они проверяют механизм, но не историческую распространённость режима."
+  },
+  "rules": [
+    "Все находки пересказаны; прямых цитат 0 слов.",
+    "NR = не установлено из проверенной части первоисточника. Ночи/сутки наблюдения не равны числу независимых людей.",
+    "SD = стандартное отклонение; SEM = стандартная ошибка среднего. Их нельзя смешивать или переименовывать в доверительный интервал.",
+    "Не объединять численные эффекты разных дизайнов в общую историческую оценку."
+  ],
+  "sources": [
+    {
+      "id": "wehr1992",
+      "authors": "Wehr, Thomas A.",
+      "year": 1992,
+      "title": "In short photoperiods, human sleep is biphasic",
+      "journal": "Journal of Sleep Research",
+      "volume": "1",
+      "issue": "2",
+      "pages": "103–107",
+      "doi": "10.1111/j.1365-2869.1992.tb00019.x",
+      "url": "https://doi.org/10.1111/j.1365-2869.1992.tb00019.x",
+      "read_url": "https://onlinelibrary.wiley.com/doi/10.1111/j.1365-2869.1992.tb00019.x",
+      "access": "ABSTRACT ONLY: publisher HTML exposes abstract and references; PDF returned403",
+      "category": "mechanistic",
+      "country": "USA (author affiliation; study setting not confirmed)",
+      "period": "NR",
+      "design_ru": "Экспериментальная смена фотопериода.",
+      "participants_n": null,
+      "nights_n": null,
+      "measurement_ru": "В аннотации указаны мелатонин и субъективная сонливость при constant routine; метод регистрации сна NR.",
+      "exposure": "10h light/day versus16h conventional photoperiod",
+      "numbers": [
+        {
+          "outcome_ru": "Световой период",
+          "comparator": 16,
+          "exposure": 10,
+          "unit": "h/day",
+          "uncertainty": "not applicable",
+          "locator": "Abstract"
+        },
+        {
+          "outcome_ru": "Промежуток бодрствования между двумя эпизодами сна",
+          "range": [
+            1,
+            3
+          ],
+          "unit": "h",
+          "uncertainty": "reported range, not CI",
+          "locator": "Abstract"
+        }
+      ],
+      "finding_ru": "При коротком фотопериоде сон обычно разделялся на два эпизода; ночная секреция мелатонина и период нарастания сонливости удлинялись.",
+      "limitations_ru": "Не доказывает двухфазный сон в прошлом. N и длительность протокола не переносить из вторичных пересказов."
+    },
+    {
+      "id": "yetish2015",
+      "authors": "Yetish G; Kaplan H; Gurven M; Wood B; Pontzer H; Manger PR; Wilson C; McGregor R; Siegel JM",
+      "year": 2015,
+      "title": "Natural Sleep and Its Seasonal Variations in Three Pre-industrial Societies",
+      "journal": "Current Biology",
+      "volume": "25",
+      "issue": "21",
+      "pages": "2862–2868",
+      "doi": "10.1016/j.cub.2015.09.046",
+      "url": "https://doi.org/10.1016/j.cub.2015.09.046",
+      "primary_fulltext_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4720388/",
+      "read_fulltext_url": "https://gurven.anth.ucsb.edu/sites/secure.lsit.ucsb.edu.anth.d7_gurven/files/sitefiles/papers/yetishetal2015.pdf",
+      "access": "FULL author-hosted article + supplement,22-page PDF",
+      "category": "modern_comparative",
+      "country_people": "Hadza/Tanzania; Ju/hoansi San/Namibia; Tsimane/Bolivia",
+      "period": "Hadza13–20May2013; TsimaneAug–Nov2013; SanMay/Aug2014,Jan2015 (TableS2)",
+      "design_ru": "Полевое наблюдение, разные сообщества и сезоны; Actiwatch-2, свет, температура.",
+      "participants_reported_total": 94,
+      "participants_unique_n": null,
+      "participant_days": 1165,
+      "count_locator": "TableS2,authorPDFp13",
+      "count_caveat_ru": "94 — сумма строк TableS2; там отмечены 8 повторных San, но Results говорит 13. Уникальное N не установлено; внутреннее расхождение.",
+      "numbers": [
+        {
+          "outcome_ru": "Продолжительность сна: Hadza",
+          "mean": 6.3,
+          "sd": 0.63,
+          "unit": "h",
+          "n": 10,
+          "participant_days": 60,
+          "locator": "TableS2 authorPDFp13"
+        },
+        {
+          "outcome_ru": "Продолжительность сна: San May2014",
+          "mean": 7.1,
+          "sd": 0.52,
+          "unit": "h",
+          "n": 10,
+          "participant_days": 210,
+          "locator": "TableS2 authorPDFp13"
+        },
+        {
+          "outcome_ru": "Продолжительность сна: San Jan2015",
+          "mean": 6.2,
+          "sd": 0.6,
+          "unit": "h",
+          "n": 15,
+          "participant_days": 420,
+          "locator": "TableS2 authorPDFp13"
+        },
+        {
+          "outcome_ru": "Зима минус лето, San",
+          "difference": 53,
+          "unit": "min",
+          "p": 0.001,
+          "uncertainty": "CI/SE NR; t=3.7,df=20 as printed",
+          "locator": "Results:Summer versus Winter Durations,p2863/authorPDFp3"
+        }
+      ],
+      "finding_ru": "Средние сна5.7–7.1ч; интервал onset–offset6.9–8.5ч; начало в среднем3.3ч после заката; длительные ночные пробуждения редки.",
+      "limitations_ru": "Современные сообщества не равны предкам; актография оценивает сон по движению. Интервал onset–offset не равен фактическому сну. Сезонное сравнение частично непарное.",
+      "author_repository_url": "https://escholarship.org/uc/item/0rk1h44n"
+    },
+    {
+      "id": "iglesia2015",
+      "authors": "de la Iglesia HO; Fernández-Duque E; Golombek DA; Lanza N; Duffy JF; Czeisler CA; Valeggia CR",
+      "year": 2015,
+      "title": "Access to Electric Light Is Associated with Shorter Sleep Duration in a Traditionally Hunter-Gatherer Community",
+      "journal": "Journal of Biological Rhythms",
+      "volume": "30",
+      "issue": "4",
+      "pages": "342–350",
+      "doi": "10.1177/0748730415590702",
+      "url": "https://doi.org/10.1177/0748730415590702",
+      "read_fulltext_url": "https://fernandezduque.wordpress.com/wp-content/uploads/2016/05/de-la-iglesia-2015-j-biol-rhythms-342-50.pdf",
+      "access": "FULL author-hosted PDF",
+      "category": "modern_comparative",
+      "country_people": "Toba/Qom,Formosa,Argentina",
+      "period": "24Nov–2Dec2012;7–21Aug2013",
+      "design_ru": "Наблюдательное сравнение двух сообществ с электричеством/без; Actiwatch-L и дневники.",
+      "participants_by_season": {
+        "summer_electricity": 6,
+        "summer_noelectricity": 6,
+        "winter_electricity": 11,
+        "winter_noelectricity": 8
+      },
+      "unique_n_derived": 28,
+      "count_note": "31season-observations minus3repeated people; unique28 derived, not printed",
+      "nights_total": null,
+      "recording_days_per_participant": "summer6–8;winter4–13",
+      "count_locator": "Methods,p343–344",
+      "numbers": [
+        {
+          "outcome_ru": "Длительность сна летом",
+          "electric_mean": 6.27,
+          "electric_sem": 0.28,
+          "noelectric_mean": 6.98,
+          "noelectric_sem": 0.18,
+          "unit": "h",
+          "locator": "Table1,p344"
+        },
+        {
+          "outcome_ru": "Длительность сна зимой",
+          "electric_mean": 7.53,
+          "electric_sem": 0.18,
+          "noelectric_mean": 8.47,
+          "noelectric_sem": 0.23,
+          "unit": "h",
+          "locator": "Table1,p344"
+        },
+        {
+          "outcome_ru": "Без электричества минус электричество",
+          "summer_difference": 43,
+          "summer_error": 21,
+          "winter_difference": 56,
+          "winter_error": 17,
+          "error_type": "SEM convention; abstract/Results print ±",
+          "unit": "min",
+          "locator": "Results,p346;Fig1C,D",
+          "significance": "summer not significant Bonferroni;one-tailed t10=2.1,p=.03;winter significant"
+        }
+      ],
+      "finding_ru": "При электричестве сон начинался позже; время окончания сходно.",
+      "limitations_ru": "Нет рандомизации; телевизор, жильё и занятия различались; малые группы, почти все сезонные выборки независимы. Не прямое историческое измерение."
+    },
+    {
+      "id": "wright2013",
+      "authors": "Wright KP Jr; McHill AW; Birks BR; Griffin BR; Rusterholz T; Chinoy ED",
+      "year": 2013,
+      "title": "Entrainment of the Human Circadian Clock to the Natural Light-Dark Cycle",
+      "journal": "Current Biology",
+      "volume": "23",
+      "issue": "16",
+      "pages": "1554–1558",
+      "doi": "10.1016/j.cub.2013.06.039",
+      "url": "https://doi.org/10.1016/j.cub.2013.06.039",
+      "primary_fulltext_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4020279/",
+      "read_fulltext_url": "https://gwern.net/doc/melatonin/2013-wright.pdf",
+      "access": "FULL PMC manuscript + published PDF mirror",
+      "category": "mechanistic",
+      "country_people": "Colorado Rocky Mountains,USA;modern adults",
+      "period": "July;calendar year NR",
+      "participants_n": 8,
+      "females_n": 2,
+      "nights_total": null,
+      "design_ru": "Внутри участников:1неделя обычного режима, затем1неделя кемпинга без электрического света; фиксированный порядок.",
+      "measurement_ru": "Actiwatch-L, свет; лабораторные слюнные onset/midpoint/offset мелатонина.",
+      "numbers": [
+        {
+          "outcome_ru": "Сон:обычные условия/кемпинг",
+          "usual_mean": 6.7,
+          "usual_sd": 0.9,
+          "camp_mean": 6.8,
+          "camp_sd": 0.7,
+          "unit": "h",
+          "p": 0.268,
+          "locator": "Results,p1555"
+        },
+        {
+          "outcome_ru": "Свет в период бодрствования",
+          "usual_mean": 979,
+          "usual_sd": 352,
+          "camp_mean": 4487,
+          "camp_sd": 552,
+          "unit": "lux",
+          "p": "<.0001",
+          "locator": "Results,p1554"
+        },
+        {
+          "outcome_ru": "Сдвиг маркеров мелатонина раньше",
+          "approximate": 2,
+          "unit": "h",
+          "p": "<.01 each",
+          "uncertainty": "approximation;CI NR",
+          "locator": "Results,p1554–1555;Fig3"
+        },
+        {
+          "outcome_ru": "Сдвиг начала/окончания сна раньше",
+          "approximate": 1.2,
+          "unit": "h",
+          "p": "<.02 each",
+          "uncertainty": "approximation;CI NR",
+          "locator": "Results,p1555;Fig3"
+        }
+      ],
+      "finding_ru": "Естественное освещение смещало циркадную фазу и время сна раньше; увеличение длительности сна не установлено.",
+      "limitations_ru": "N8, фиксированный порядок, одна летняя экспозиция; кемпинг меняет и другие условия. Это механизм, не реконструкция прошлого."
+    },
+    {
+      "id": "moreno2015",
+      "authors": "Moreno CRC; Vasconcelos S; Marqueze EC; Lowden A; Middleton B; Fischer FM; Louzada FM; Skene DJ",
+      "year": 2015,
+      "title": "Sleep patterns in Amazon rubber tappers with and without electric light at home",
+      "journal": "Scientific Reports",
+      "volume": "5",
+      "article": "14074",
+      "doi": "10.1038/srep14074",
+      "url": "https://doi.org/10.1038/srep14074",
+      "read_fulltext_url": "https://www.nature.com/articles/srep14074",
+      "primary_pmc_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4566125/",
+      "access": "FULL publisher HTML",
+      "category": "modern_comparative",
+      "country_people": "Rubber tappers,Chico Mendes Extractive Reserve,Acre,Brazil",
+      "period": "Phase1:Sep–Nov2011;Phase2:May–Jul2012",
+      "design_ru": "Наблюдение с/без электричества дома; фаза1опрос, фаза2актография+дневники, свет, мелатонин.",
+      "n": {
+        "phase1_total": 340,
+        "phase1_electricity": 97,
+        "phase1_noelectricity": 243,
+        "phase2_recruited": 42,
+        "phase2_sleep_analyzed": 37,
+        "phase2_sleep_electricity": 17,
+        "phase2_sleep_noelectricity": 20,
+        "phase2_melatonin": 33,
+        "phase2_light_activity": 20
+      },
+      "nights_total": null,
+      "count_locator": "Methods:Phases1,2",
+      "numbers": [
+        {
+          "outcome_ru": "Сон в рабочие дни,опрос",
+          "electric_mean": 7.5,
+          "electric_sem": 0.1,
+          "noelectric_mean": 8.0,
+          "noelectric_sem": 0.1,
+          "unit": "h",
+          "p": "<.01",
+          "locator": "Results:Sleep duration and timing in Phase1"
+        },
+        {
+          "outcome_ru": "Сон в рабочие дни,актография",
+          "electric_mean": 8.0,
+          "electric_sem": 0.2,
+          "noelectric_mean": 8.3,
+          "noelectric_sem": 0.2,
+          "unit": "h",
+          "significance": "not significant",
+          "locator": "Results:Sleep duration and timing in Phase2"
+        },
+        {
+          "outcome_ru": "Начало сна в рабочие дни,актография",
+          "electric": "21:26",
+          "noelectric": "20:49",
+          "unit": "local clock",
+          "uncertainty": "numeric SEM not printed in paragraph",
+          "p": "<.05 in text;Fig2 electricity main effect p=.05",
+          "locator": "Results Phase2;Fig2"
+        }
+      ],
+      "finding_ru": "При электричестве начало сна позже. Укорочение сна значимо в опросе, но не в объективной подвыборке.",
+      "limitations_ru": "Нерандомизированные группы; рабочее расписание; добровольная малая подвыборка, потери датчиков. Не переносить опросные30мин на актографию."
+    }
+  ]
+}

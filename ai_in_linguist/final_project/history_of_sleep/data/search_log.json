@@ -1,0 +1,46 @@
+[
+  {
+    "Search_ID": "S001_failed",
+    "platform": "Europe PMC",
+    "date": "2026-12-17",
+    "query": "TITLE_ABS:\"segmented sleep\" AND (TITLE_ABS:histor* OR TITLE_ABS:\"early modern\" OR TITLE_ABS:preindustrial OR TITLE_ABS:\"pre-industrial\")",
+    "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
+    "hit_count": null,
+    "export_count": 0,
+    "status": "HTTP503; выдача не получена",
+    "file": null
+  },
+  {
+    "Search_ID": "S002",
+    "platform": "Crossref REST",
+    "date": "2026-12-17",
+    "query": "segmented sleep historical early modern",
+    "url": "https://api.crossref.org/works?query.bibliographic=segmented+sleep+historical+early+modern&rows=25&filter=type%3Ajournal-article%2Cuntil-pub-date%3A2026-12-17",
+    "hit_count": 2495178,
+    "export_count": 25,
+    "status": "Получено; первые25 по релевантности",
+    "file": "S002_crossref.json"
+  },
+  {
+    "Search_ID": "S003",
+    "platform": "Crossref REST",
+    "date": "2026-12-17",
+    "query": "sleep electrification preindustrial natural light",
+    "url": "https://api.crossref.org/works?query.bibliographic=sleep+electrification+preindustrial+natural+light&rows=25&filter=type%3Ajournal-article%2Cuntil-pub-date%3A2026-12-17",
+    "hit_count": 1540028,
+    "export_count": 25,
+    "status": "Получено; первые25 по релевантности",
+    "file": "S003_crossref.json"
+  },
+  {
+    "Search_ID": "S004",
+    "platform": "Целевой поиск по DOI, ссылкам и полным текстам",
+    "date": "2026-12-17",
+    "query": "Проверка 11 отобранных источников по DOI/издательским страницам, научным и авторским репозиториям; ссылки в sources.csv",
+    "url": "sources.csv",
+    "hit_count": null,
+    "export_count": 11,
+    "status": "Целевая подборка; общее число найденного не определялось",
+    "file": "sources.csv"
+  }
+]
