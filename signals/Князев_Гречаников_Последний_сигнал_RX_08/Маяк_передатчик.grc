@@ -1,0 +1,362 @@
+options:
+  parameters:
+    id: last_signal_transmitter
+    title: Last Signal B - digital frame
+    author: DSP educational lab
+    generate_options: qt_gui
+    output_language: python
+    description: Last Signal laboratory
+    run: 'True'
+    category: '[GRC Hier Blocks]'
+  states:
+    coordinate:
+    - 10
+    - 10
+    rotation: 0
+    state: enabled
+blocks:
+- name: samp_rate
+  id: variable
+  parameters:
+    value: '8000'
+  states:
+    coordinate:
+    - 330
+    - 20
+    rotation: 0
+    state: enabled
+- name: cutoff
+  id: variable
+  parameters:
+    value: '250'
+  states:
+    coordinate:
+    - 520
+    - 20
+    rotation: 0
+    state: enabled
+- name: transition
+  id: variable
+  parameters:
+    value: '250'
+  states:
+    coordinate:
+    - 710
+    - 20
+    rotation: 0
+    state: enabled
+- name: frame
+  id: blocks_vector_source_x
+  parameters:
+    type: float
+    vector: '[0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1]'
+    repeat: 'True'
+    tags: '[]'
+    vlen: '1'
+  states:
+    coordinate:
+    - 20
+    - 160
+    rotation: 0
+    state: enabled
+- name: hold
+  id: blocks_repeat
+  parameters:
+    type: float
+    interp: '160'
+    vlen: '1'
+  states:
+    coordinate:
+    - 230
+    - 160
+    rotation: 0
+    state: enabled
+- name: interference
+  id: analog_sig_source_x
+  parameters:
+    type: float
+    samp_rate: samp_rate
+    waveform: analog.GR_COS_WAVE
+    freq: '1500'
+    amp: '0.6'
+    offset: '0'
+    phase: '0'
+    showports: 'False'
+  states:
+    coordinate:
+    - 20
+    - 320
+    rotation: 0
+    state: enabled
+- name: noise
+  id: analog_noise_source_x
+  parameters:
+    type: float
+    noise_type: analog.GR_GAUSSIAN
+    amp: '0.2'
+    seed: '42'
+  states:
+    coordinate:
+    - 20
+    - 480
+    rotation: 0
+    state: enabled
+- name: sum
+  id: blocks_add_xx
+  parameters:
+    type: float
+    num_inputs: '3'
+    vlen: '1'
+  states:
+    coordinate:
+    - 450
+    - 300
+    rotation: 0
+    state: enabled
+- name: pace
+  id: blocks_throttle2
+  parameters:
+    type: float
+    samples_per_second: samp_rate
+    vlen: '1'
+    ignoretag: 'True'
+    limit: auto
+    maximum: '0.1'
+  states:
+    coordinate:
+    - 620
+    - 300
+    rotation: 0
+    state: enabled
+- name: lpf
+  id: low_pass_filter
+  parameters:
+    type: fir_filter_fff
+    decim: '1'
+    interp: '1'
+    gain: '1'
+    samp_rate: samp_rate
+    cutoff_freq: cutoff
+    width: transition
+    win: window.WIN_HAMMING
+    beta: '6.76'
+  states:
+    coordinate:
+    - 820
+    - 300
+    rotation: 0
+    state: enabled
+- name: scope
+  id: qtgui_time_sink_x
+  parameters:
+    label1: RX before LPF
+    label2: RX after LPF
+    label3: Clean NRZ
+    nconnections: '3'
+    type: float
+    legend: 'True'
+    grid: 'True'
+    autoscale: 'False'
+    update_time: '0.2'
+    axislabels: 'True'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_chan: '0'
+    tr_level: '0'
+    tr_tag: ''
+    color1: blue
+    alpha1: '1.0'
+    width1: '1'
+    style1: '1'
+    marker1: '-1'
+    color2: red
+    alpha2: '1.0'
+    width2: '1'
+    style2: '1'
+    marker2: '-1'
+    color3: green
+    alpha3: '1.0'
+    width3: '1'
+    style3: '1'
+    marker3: '-1'
+    color4: black
+    alpha4: '1.0'
+    width4: '1'
+    style4: '1'
+    marker4: '-1'
+    color5: cyan
+    alpha5: '1.0'
+    width5: '1'
+    style5: '1'
+    marker5: '-1'
+    color6: magenta
+    alpha6: '1.0'
+    width6: '1'
+    style6: '1'
+    marker6: '-1'
+    color7: yellow
+    alpha7: '1.0'
+    width7: '1'
+    style7: '1'
+    marker7: '-1'
+    color8: dark red
+    alpha8: '1.0'
+    width8: '1'
+    style8: '1'
+    marker8: '-1'
+    color9: dark green
+    alpha9: '1.0'
+    width9: '1'
+    style9: '1'
+    marker9: '-1'
+    color10: dark blue
+    alpha10: '1.0'
+    width10: '1'
+    style10: '1'
+    marker10: '-1'
+    size: '5120'
+    srate: samp_rate
+    name: Clean NRZ and RX before and after LPF
+    ymin: '-1.5'
+    ymax: '2.5'
+    ylabel: Amplitude
+    yunit: ''
+    stemplot: 'False'
+    entags: 'False'
+    ctrlpanel: 'True'
+    tr_slope: qtgui.TRIG_SLOPE_POS
+    tr_delay: '0'
+  states:
+    coordinate:
+    - 1050
+    - 160
+    rotation: 0
+    state: enabled
+- name: spectrum
+  id: qtgui_freq_sink_x
+  parameters:
+    label1: RX before
+    label2: RX after
+    nconnections: '2'
+    type: float
+    legend: 'True'
+    grid: 'True'
+    autoscale: 'False'
+    update_time: '0.2'
+    axislabels: 'True'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_chan: '0'
+    tr_level: '0'
+    tr_tag: ''
+    color1: '"blue"'
+    alpha1: '1.0'
+    width1: '1'
+    style1: '1'
+    marker1: '-1'
+    color2: '"red"'
+    alpha2: '1.0'
+    width2: '1'
+    style2: '1'
+    marker2: '-1'
+    color3: '"green"'
+    alpha3: '1.0'
+    width3: '1'
+    style3: '1'
+    marker3: '-1'
+    color4: '"black"'
+    alpha4: '1.0'
+    width4: '1'
+    style4: '1'
+    marker4: '-1'
+    color5: '"cyan"'
+    alpha5: '1.0'
+    width5: '1'
+    style5: '1'
+    marker5: '-1'
+    color6: '"magenta"'
+    alpha6: '1.0'
+    width6: '1'
+    style6: '1'
+    marker6: '-1'
+    color7: '"yellow"'
+    alpha7: '1.0'
+    width7: '1'
+    style7: '1'
+    marker7: '-1'
+    color8: '"dark red"'
+    alpha8: '1.0'
+    width8: '1'
+    style8: '1'
+    marker8: '-1'
+    color9: '"dark green"'
+    alpha9: '1.0'
+    width9: '1'
+    style9: '1'
+    marker9: '-1'
+    color10: '"dark blue"'
+    alpha10: '1.0'
+    width10: '1'
+    style10: '1'
+    marker10: '-1'
+    name: RX spectrum - before and after
+    fc: '0'
+    bw: samp_rate
+    fftsize: '2048'
+    wintype: window.WIN_HANN
+    freqhalf: 'True'
+    average: '0.2'
+    ymin: '-100'
+    ymax: '10'
+  states:
+    coordinate:
+    - 1050
+    - 440
+    rotation: 0
+    state: enabled
+connections:
+- - frame
+  - '0'
+  - hold
+  - '0'
+- - hold
+  - '0'
+  - sum
+  - '0'
+- - interference
+  - '0'
+  - sum
+  - '1'
+- - noise
+  - '0'
+  - sum
+  - '2'
+- - sum
+  - '0'
+  - pace
+  - '0'
+- - pace
+  - '0'
+  - lpf
+  - '0'
+- - pace
+  - '0'
+  - scope
+  - '0'
+- - lpf
+  - '0'
+  - scope
+  - '1'
+- - hold
+  - '0'
+  - scope
+  - '2'
+- - pace
+  - '0'
+  - spectrum
+  - '0'
+- - lpf
+  - '0'
+  - spectrum
+  - '1'
+metadata:
+  file_format: 1
+  grc_version: 3.11.0.0
