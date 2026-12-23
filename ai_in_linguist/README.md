@@ -72,7 +72,7 @@ python -m pip install -r requirements.txt
 Перед первым запуском лабораторных 4 и 5 подготовьте модели из этой же папки:
 
 ```bash
-python prepare_models.py
+python scripts/prepare_models.py
 ```
 
 Затем перейдите в нужную лабораторную и откройте ноутбук:
@@ -104,24 +104,28 @@ ai_in_linguist/
 ├── lab_4/             Морфология
 ├── lab_5/             Синтаксис
 ├── final_project/
+│   ├── materials/     План, методология, шаблон и примеры
 │   └── history_of_sleep/
 │       ├── main.ipynb
 │       ├── data/
 │       ├── figures/
 │       └── outputs/
-├── prepare_models.py
+├── materials/         Общий ноутбук с заданиями
+├── scripts/           Подготовка моделей
 └── requirements.txt
 ```
+
+В папках лабораторных `main.ipynb` содержит решение, `data/` — входные данные, `materials/` — материалы конкретной работы, если они есть.
 
 ## Материалы курса
 
 | Лабораторные | Итоговый проект |
 | --- | --- |
-| [Исходный ноутбук с заданиями](Примеры_кода_для_практических_заданий.ipynb) | [План проекта](final_project/План_Контент_Сон_проект.docx) |
-| [Токенизация · презентация](lab_2/PPIL_2-Tokenization.pptx) | [Методология обзора](Metodologiya_sistematicheskogo_obzora_sna.docx) |
-| [Задание 2](lab_2/task.md) · [Задание 3](lab_3/task.md) | [Шаблон извлечения данных](Shablon_izvlecheniya_dannyh_son.xlsx) |
-| [Задание 4 · Морфология](LR04_Morfologiya.docx) | |
-| [Задание 5 · Синтаксис](LR05_Sintaksis.docx) | |
+| [Исходный ноутбук с заданиями](materials/Примеры_кода_для_практических_заданий.ipynb) | [План проекта](final_project/materials/План_Контент_Сон_проект.docx) |
+| [Токенизация · презентация](lab_2/materials/PPIL_2-Tokenization.pptx) | [Методология обзора](final_project/materials/Metodologiya_sistematicheskogo_obzora_sna.docx) |
+| [Задание 2](lab_2/materials/task.md) · [Задание 3](lab_3/materials/task.md) | [Шаблон извлечения данных](final_project/materials/Shablon_izvlecheniya_dannyh_son.xlsx) |
+| [Задание 4 · Морфология](lab_4/materials/LR04_Morfologiya.docx) | |
+| [Задание 5 · Синтаксис](lab_5/materials/LR05_Sintaksis.docx) | |
 
 <details>
 <summary><b>Источники данных и моделей</b></summary>

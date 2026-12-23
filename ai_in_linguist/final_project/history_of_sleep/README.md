@@ -37,7 +37,7 @@
 | [Журнал отбора · CSV](data/screening.csv) | Результаты проверки и дубли |
 | [Журнал поиска · JSON](data/search_log.json) | Запросы, ограничения и сведения о выгрузках |
 
-Исходные материалы: [методология обзора](../../Metodologiya_sistematicheskogo_obzora_sna.docx) и [шаблон извлечения данных](../../Shablon_izvlecheniya_dannyh_son.xlsx). Исходные выгрузки Crossref и подробные извлечения с локаторами сохранены в [data/](data/).
+Исходные материалы: [методология обзора](../materials/Metodologiya_sistematicheskogo_obzora_sna.docx) и [шаблон извлечения данных](../materials/Shablon_izvlecheniya_dannyh_son.xlsx). Исходные выгрузки Crossref и подробные извлечения с локаторами сохранены в [data/](data/).
 
 ## Запуск
 

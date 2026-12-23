@@ -12,7 +12,7 @@ from zipfile import ZipFile
 from gensim.models import KeyedVectors
 from huggingface_hub import snapshot_download
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / ".models"
 MODELS.mkdir(exist_ok=True)
 data_dir = ROOT / "lab_4" / "data"
