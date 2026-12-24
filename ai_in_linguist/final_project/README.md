@@ -4,7 +4,7 @@
 
 - [1.6. Историческая трансформация сна](history_of_sleep/README.md) — отчёт, таблица извлечения данных и анализ.
 
-[Отчёт Word](sleep_history_review.docx) · [Заполненная таблица Excel](sleep_history_review.xlsx) · [Ноутбук](history_of_sleep/main.ipynb)
+[Отчёт Word](sleep_history_review.docx) · [Заполненная таблица Excel](sleep_history_review.xlsx) · [Текст выступления](speech.md) · [Ноутбук](history_of_sleep/main.ipynb)
 
 В Excel открой «Публикации» для списка работ или «Исходы» для чисел. В строке 6 над каждым заголовком есть подсказка. В «Источниках» можно найти страницу и таблицу статьи по коду результата, например `OUT04`.
 
