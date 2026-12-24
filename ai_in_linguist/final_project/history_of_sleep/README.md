@@ -6,7 +6,7 @@
 
 **Итоговый проект · Раздел 1.6**
 
-[Отчёт (Word)](outputs/sleep_history/sleep_history_review.docx) · [Таблица (Excel)](outputs/sleep_history/sleep_history_review.xlsx) · [Ноутбук](main.ipynb)
+[Отчёт (Word)](../sleep_history_review.docx) · [Таблица (Excel)](../sleep_history_review.xlsx) · [Ноутбук](main.ipynb)
 
 </div>
 
@@ -28,8 +28,8 @@
 
 | Файл | Содержание |
 | --- | --- |
-| [Отчёт · DOCX](outputs/sleep_history/sleep_history_review.docx) | История сна, научная полемика, сравнение исследований и выводы |
-| [Таблица · XLSX](outputs/sleep_history/sleep_history_review.xlsx) | Заполненный шаблон извлечения данных, 14 листов |
+| [Отчёт · DOCX](../sleep_history_review.docx) | История сна, научная полемика, сравнение исследований и выводы |
+| [Таблица · XLSX](../sleep_history_review.xlsx) | Заполненный шаблон извлечения данных, 14 листов |
 | [Анализ · IPYNB](main.ipynb) | Таблицы, сравнение групп и графики |
 | [Карта источников · PNG](figures/evidence_map.png) | Типы доказательств в подборке |
 | [Источники · CSV](data/sources.csv) | Библиография, типы свидетельств и ограничения |

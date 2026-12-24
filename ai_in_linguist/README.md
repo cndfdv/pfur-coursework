@@ -50,8 +50,8 @@
 
 | Материал | Содержание |
 | --- | --- |
-| [Отчёт · DOCX](final_project/history_of_sleep/outputs/sleep_history/sleep_history_review.docx) | 6 страниц, научная полемика, выводы и библиография |
-| [Таблица · XLSX](final_project/history_of_sleep/outputs/sleep_history/sleep_history_review.xlsx) | 14 листов по выданному шаблону |
+| [Отчёт · DOCX](final_project/sleep_history_review.docx) | 6 страниц, научная полемика, выводы и библиография |
+| [Таблица · XLSX](final_project/sleep_history_review.xlsx) | 14 листов по выданному шаблону |
 | [Ноутбук · IPYNB](final_project/history_of_sleep/main.ipynb) | Анализ источников, таблицы и графики |
 | [Данные · CSV](final_project/history_of_sleep/data/sources.csv) | 11 источников с библиографией и ограничениями |
 | [Подробнее о проекте](final_project/history_of_sleep/README.md) | Методология, данные и запуск |
@@ -106,12 +106,13 @@ ai_in_linguist/
 ├── lab_4/             Морфология
 ├── lab_5/             Синтаксис
 ├── final_project/
+│   ├── sleep_history_review.docx    Отчёт
+│   ├── sleep_history_review.xlsx    Таблица с пояснениями
 │   ├── materials/     План, методология, шаблон и примеры
 │   └── history_of_sleep/
 │       ├── main.ipynb
 │       ├── data/
-│       ├── figures/
-│       └── outputs/
+│       └── figures/
 ├── materials/         Общий ноутбук с заданиями
 ├── scripts/           Подготовка моделей
 └── requirements.txt
