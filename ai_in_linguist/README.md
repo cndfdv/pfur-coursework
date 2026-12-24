@@ -51,7 +51,7 @@
 | Материал | Содержание |
 | --- | --- |
 | [Отчёт · DOCX](final_project/sleep_history_review.docx) | 6 страниц, научная полемика, выводы и библиография |
-| [Таблица · XLSX](final_project/sleep_history_review.xlsx) | 14 листов по выданному шаблону |
+| [Таблица · XLSX](final_project/sleep_history_review.xlsx) | 15 листов с итогами и данными по 11 публикациям |
 | [Ноутбук · IPYNB](final_project/history_of_sleep/main.ipynb) | Анализ источников, таблицы и графики |
 | [Данные · CSV](final_project/history_of_sleep/data/sources.csv) | 11 источников с библиографией и ограничениями |
 | [Подробнее о проекте](final_project/history_of_sleep/README.md) | Методология, данные и запуск |
