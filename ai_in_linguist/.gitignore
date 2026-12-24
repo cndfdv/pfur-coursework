@@ -25,3 +25,7 @@ __pycache__/
 # Локальный архив дублей материалов и кэш Ruff
 .archive/
 .ruff_cache/
+
+# Локальный комплект для сдачи со статьями
+/final_project/submission/
+/final_project/submission.zip
